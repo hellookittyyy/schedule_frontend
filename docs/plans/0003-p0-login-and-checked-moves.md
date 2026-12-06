@@ -46,6 +46,85 @@
 - Regression checklist: sign-in, sign-out, expired token, public page with and without a token.
 - **Done when:** with the local backend from backend phase 1, an anonymous visit to `/admin/teachers/` lands on the login page; after login all admin pages work; the public page works signed out.
 
+### Phase 1 — executable tasks
+
+Backend phase 1 is done (`schedule_backend` branch `p0-fixes`, `f9de0e0`): `POST /auth/login/` → `200 {token, user:{id,username,is_staff}}` | `400 {detail, code:"invalid_credentials"}` | `403 {detail, code:"not_staff"}` | `429`; `POST /auth/logout/` → 204; `GET /auth/me/`; any write without a staff token → 401 `{detail, code:"not_authenticated"}`.
+
+Baseline on `p0-fixes`: `py scripts/run-tests.py` → `PASS 30/30`.
+
+**Verify command** (repo root): `py scripts/version-assets.py --check && py scripts/run-tests.py` — both exit 0, tests `PASS n/n` with n > 30.
+
+**Rules:** classic scripts (no modules, no build), `'use strict'` IIFE style like `assets/js/ui.js`; UI text Ukrainian; colours only via `tokens.css` variables; no emoji. Do not touch `index.html` (public page), `js/public.js`, `design/`, or any admin page logic other than what is listed. After any `.js`/`.css` change run `py scripts/version-assets.py` (rewrites `?v=` hashes) and include the rewritten HTML files in the commit. Commit by explicit path, conventional commits, **no `Co-Authored-By` or other attribution lines**. Never push.
+
+#### T1 — `assets/js/auth.js` (new) — `window.Auth`
+
+```
+KEY = 'schedule.auth'
+Auth.get()            -> {token, username} | null   // JSON.parse in try/catch; anything without a string token -> null
+Auth.set(obj)         -> stores {token, username}
+Auth.clear()          -> removes KEY
+Auth.token()          -> string | null
+Auth.isAdminPath(p)   -> p (default location.pathname) starts with '/admin/' and does NOT start with '/admin/login/'
+Auth.loginUrl(next)   -> '/admin/login/?next=' + encodeURIComponent(next)   // next defaults to location.pathname + location.search
+Auth.safeNext(next)   -> next if typeof string, starts with '/admin/', does not start with '//' or '/admin/login', contains no '\\' and no ':'; else '/admin/'
+Auth.redirectToLogin()-> location.replace(Auth.loginUrl())     // tests overwrite this property with a spy
+Auth.logout()         -> async: try { await apiRequest('/auth/logout/', 'POST') } catch (_) {}; Auth.clear(); Auth.go('/admin/login/')
+Auth.go(url)          -> location.replace(url)                 // tests overwrite this property with a spy
+```
+All internal calls go through `Auth.<name>` (not closure-local functions), so tests can stub `redirectToLogin` and `go`.
+
+#### T2 — `assets/js/auth-boot.js` (new)
+
+Self-contained (does not need `auth.js`), runs in `<head>`: reads `localStorage['schedule.auth']`, parses it in try/catch; if the path starts with `/admin/`, is not under `/admin/login/`, and there is no string `token` → `location.replace('/admin/login/?next=' + encodeURIComponent(location.pathname + location.search))`. Nothing else.
+
+#### T3 — `assets/js/api.js`
+
+- In `apiRequest`, after building `options`: `var auth = window.Auth && window.Auth.get(); if (auth && auth.token) options.headers.Authorization = 'Token ' + auth.token;`
+- In the `!response.ok` branch, before throwing: `if (response.status === 401 && window.Auth && window.Auth.isAdminPath()) { window.Auth.clear(); window.Auth.redirectToLogin(); }` — then throw the same error as today.
+- Nothing else changes. The public page does not load `auth.js`, so it never sends a header or redirects.
+
+#### T4 — include on every admin page
+
+In `admin/index.html` and the ten `admin/<section>/index.html` (constraints, groups, rooms, schedule, semesters, streams, study-plans, subjects, tasks, teachers):
+- `<script src="/assets/js/auth-boot.js"></script>` on the line right after the `theme-boot.js` script in `<head>`;
+- `<script src="/assets/js/auth.js"></script>` on the line right before the `api.js` script at the end of `<body>`.
+Then `py scripts/version-assets.py` adds the hashes.
+
+#### T5 — login page `admin/login/index.html`, `admin/login/login.js`, `assets/css/pages/login.css` (all new)
+
+- HTML `<head>` like `admin/index.html` (theme-boot, fonts, tokens/base/components CSS, plus `pages/login.css`), **no** `auth-boot.js`, no shell, no `#sidebar-container`. Title «Вхід — Адмін панель».
+- Body: a centred `.card` (max-width 360px) with heading «Вхід до адмін-панелі», `<form id="loginForm" novalidate>` with two `.field`s (`<label for="lg-user">Логін</label>` + `<input class="input" id="lg-user" name="username" autocomplete="username" required>`; «Пароль», `id="lg-pass"`, `type="password"`, `autocomplete="current-password"`), an error line `<p id="lg-error" class="hint" role="alert" hidden>` styled with `color: var(--high)`, and `<button type="submit" class="btn btn-primary btn-block">Увійти</button>`. Scripts at the end of `<body>`: `auth.js`, `api.js`, `ui.js`, `login.js`.
+- `login.js` exposes `window.LoginPage`:
+  - `LoginPage.nextFrom(search)` → `Auth.safeNext(new URLSearchParams(search).get('next'))`.
+  - `LoginPage.attempt(username, password)` → Promise of `{ok: true}` or `{ok: false, message}`. Empty username or password → `{ok:false, message:'Введіть логін і пароль'}` without a request. Else `apiRequest('/auth/login/', 'POST', {username, password})`; on success `Auth.set({token: data.token, username: data.user.username})` → `{ok:true}`. On error: `err.status === 429` → «Забагато спроб, спробуйте за хвилину»; `err.status === 0` → «Немає зв'язку з сервером»; otherwise `(err.data && err.data.detail) || err.message`.
+  - On load, only if `#loginForm` exists: if `Auth.token()` already exists → `Auth.go(LoginPage.nextFrom(location.search))`. Submit handler: `preventDefault`, disable the button while waiting, call `attempt`; ok → `Auth.go(LoginPage.nextFrom(location.search))`; else show the message in `#lg-error` (unhide) and re-enable. Focus `#lg-user` on load.
+- `login.css`: page layout only (centre the card vertically and horizontally on `var(--bg)`, spacing between fields). Colours only from `tokens.css` variables.
+
+#### T6 — shell user block (`assets/js/shell.js`, `assets/css/shell.css`)
+
+- In `topHtml()`, inside `.sh-actions` after the theme button: when `window.Auth && Auth.get()`, add `<span class="sh-user">` + escaped username + `</span><button type="button" class="btn btn-ghost btn-sm sh-logout">Вийти</button>`. Use the existing `esc()`.
+- In `render()`, after the theme button wiring: if `.sh-logout` exists, its click → `Auth.logout()`.
+- `shell.css`: `.sh-user{font-size:13px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`.
+
+#### T7 — tests (`tests/auth.test.js`, `tests/api.test.js`, `tests/login.test.js` new; `tests/index.html`)
+
+- `tests/index.html`: add `<script src="/assets/js/auth.js"></script>` before `api.js`; add `/admin/login/login.js` after `master-detail.js`; add the three test files after `fake-api.test.js`. Run `version-assets.py`.
+- Every test that touches storage saves `localStorage.getItem('schedule.auth')` first and restores it in `finally`; every stub of `window.fetch`, `Auth.redirectToLogin`, `Auth.go`, `Auth.isAdminPath` is restored in `finally`.
+- `auth.test.js`: get/set/clear round trip; corrupt JSON → `null`; `isAdminPath` for `/admin/`, `/admin/rooms/` (true), `/admin/login/`, `/`, `/tests/` (false); `safeNext` accepts `/admin/rooms/?id=3`, rejects `//evil.com`, `https://evil.com`, `/admin/login/`, `/\\evil`, `null`, `/index.html` (→ `/admin/`); `loginUrl('/admin/rooms/?x=1')` encodes.
+- `api.test.js` — call the **real** function via `window.Api.request` (FakeApi replaces only `window.apiRequest`); stub `window.fetch` to record the request and return `new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}})`:
+  1. token stored → request has header `Authorization: Token abc`;
+  2. no token → no `Authorization` header;
+  3. 401 with `Auth.isAdminPath` stubbed to `() => true` → `Auth.redirectToLogin` called once, storage cleared, promise rejects with `status 401`;
+  4. 401 with `isAdminPath` → false → no redirect, token kept, still rejects.
+- `login.test.js` with `FakeApi` (see `tests/fake-api.js` for the route API): success stores token+username and returns `{ok:true}`; 400 with `data.detail` → that message; 429 → the throttle message; empty password → no request made; `nextFrom('?next=%2Fadmin%2Frooms%2F')` → `/admin/rooms/`, `nextFrom('?next=https%3A%2F%2Fevil.com')` → `/admin/`, `nextFrom('')` → `/admin/`. To make a route fail, register a handler function that throws an `Error` with `.status` and `.data` set (FakeApi turns it into a rejection).
+
+#### T8 — docs (`docs/regression-checklist.md`, `CLAUDE.md`)
+
+- Checklist: new section «Вхід — /admin/login/» before «Каркас»: anonymous visit to `/admin/teachers/` lands on the login page with `next`; wrong password shows «Невірний логін або пароль»; 11 quick wrong attempts show the 429 message; login returns to `next`; top bar shows the username and «Вийти»; «Вийти» returns to the login page and `/admin/` then redirects again; a token deleted on the server (logout in another tab) → the next save redirects to login; the public page `/` works with and without a stored token.
+- `CLAUDE.md`: under «Run locally» one bullet: the admin needs a local staff user from the backend (`manage.py createsuperuser` in `../schedule_backend`); the token lives in `localStorage['schedule.auth']`. Fix the «Checking changes» line «There are no automated tests» → automated tests run with `py scripts/run-tests.py`, plus the manual checklist. Status line of this plan → «Phase 1 implemented on `p0-fixes`».
+
+**Order and commits:** T1+T2+T3 (`feat(auth): ...`), T4+T5+T6 (`feat(admin): ...`), T7 (`test(auth): ...`), T8 (`docs: ...`). T7 may run in parallel with T4–T6 once T1–T3 exist.
+
 ### Phase 2 — Checked moves (1–1½ days)
 
 - Decisions 5–8 in `schedule.js`; styles for the warning tint in `pages/schedule.css` from `tokens.css` colours only, checked in both themes and for contrast as in plan 0001 §2.2.
