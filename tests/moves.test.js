@@ -313,4 +313,24 @@
       throw err;
     }
   });
+
+  test('ScheduleMoves.why: totals and reasons sorted by count', function () {
+    var slots = [];
+    for (var i = 0; i < 12; i++) slots.push({ slot: i + 1, status: i < 2 ? 'ok' : 'conflict' });
+    var out = ScheduleMoves.why({
+      slots: slots,
+      summary: { group_busy: 3, no_room: 10, teacher_busy: 10 }
+    });
+    assertEqual(out.total, 12);
+    assertEqual(out.free, 2);
+    assertEqual(out.reasons.map(function (r) { return r.code; }),
+      ['no_room', 'teacher_busy', 'group_busy']);
+    assertEqual(out.reasons.map(function (r) { return r.label; }), [
+      ScheduleMoves.LABELS.no_room, ScheduleMoves.LABELS.teacher_busy, ScheduleMoves.LABELS.group_busy
+    ]);
+    assertEqual(out.reasons.map(function (r) { return r.count; }), [10, 10, 3]);
+
+    assertEqual(ScheduleMoves.why(null), { total: 0, free: 0, reasons: [] });
+    assertEqual(ScheduleMoves.why({}), { total: 0, free: 0, reasons: [] });
+  });
 })();
