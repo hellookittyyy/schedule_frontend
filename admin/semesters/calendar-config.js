@@ -231,11 +231,85 @@
     });
   }
 
+  function splitField(field) {
+    var m = String(field || '').match(/^([^\[.]+)(?:\[(\d+)\]|\.(.+))?$/);
+    if (!m) return { base: String(field || ''), index: null, sub: null };
+    return { base: m[1], index: m[2] != null ? Number(m[2]) : null, sub: m[3] || null };
+  }
+
+  function markField(root, field) {
+    var parts = splitField(field);
+    var base = parts.base;
+    if (base === 'dates_excluded' || base === 'dates_included') {
+      if (parts.index != null) {
+        var inp = qsa(root, '[data-list="' + base + '"] input[type="date"]')[parts.index];
+        if (inp) inp.classList.add('is-err');
+      }
+      return;
+    }
+    if (base === 'time_schedule') {
+      var rows = qsa(root, '.time-row');
+      var targets = parts.index != null ? (rows[parts.index] ? [rows[parts.index]] : []) : rows;
+      targets.forEach(function (row) {
+        qsa(row, 'input').forEach(function (i) { i.classList.add('is-err'); });
+      });
+      return;
+    }
+    if (base === 'end_date') {
+      var end = root.querySelector('#fEnd');
+      if (end) end.classList.add('is-err');
+      return;
+    }
+    if (base === 'weekends') return;
+    if (base === 'day_time_excluded') {
+      if (parts.sub) qsa(root, '[data-wd="' + parts.sub + '"]').forEach(function (b) { b.classList.add('is-err'); });
+      return;
+    }
+    if (base === 'date_time_excluded' && parts.sub) {
+      qsa(root, '[data-dated] .dated-row').forEach(function (row) {
+        var di = row.querySelector('input[type="date"]');
+        if (di && di.value === parts.sub) di.classList.add('is-err');
+      });
+    }
+  }
+
+  function showErrors(root, errors) {
+    var unmatched = [];
+    var slots = qsa(root, '[data-err-for]');
+    (errors || []).forEach(function (e) {
+      if (!e) return;
+      var field = String(e.field || '');
+      var detail = e.detail != null ? String(e.detail) : '';
+      var slot = null, i;
+      for (i = 0; i < slots.length; i++) {
+        if (slots[i].getAttribute('data-err-for') === field) { slot = slots[i]; break; }
+      }
+      if (!slot) {
+        var base = splitField(field).base;
+        for (i = 0; i < slots.length; i++) {
+          if (slots[i].getAttribute('data-err-for') === base) { slot = slots[i]; break; }
+        }
+      }
+      if (!slot) { unmatched.push({ field: field, detail: detail }); return; }
+      slot.textContent = slot.textContent ? slot.textContent + '; ' + detail : detail;
+      slot.hidden = false;
+      markField(root, field);
+    });
+    return unmatched;
+  }
+
+  function clearErrors(root) {
+    qsa(root, '[data-err-for]').forEach(function (s) { s.hidden = true; s.textContent = ''; });
+    qsa(root, '.is-err').forEach(function (el) { el.classList.remove('is-err'); });
+  }
+
   window.SemConfig = {
     html: html,
     bind: bind,
     read: read,
     setPeriods: setPeriods,
-    setRange: setRange
+    setRange: setRange,
+    showErrors: showErrors,
+    clearErrors: clearErrors
   };
 })();

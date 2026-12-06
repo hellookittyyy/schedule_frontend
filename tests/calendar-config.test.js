@@ -114,4 +114,84 @@
     root.querySelector('[data-rm-dated]').click();
     assertEqual(root.querySelectorAll('[data-dated] .dated-row').length, 0);
   });
+
+  function errorsRoot() {
+    var root = document.createElement('div');
+    root.innerHTML =
+      '<input type="date" id="fEnd" value="2027-06-30">' +
+      '<span class="help field-err" data-err-for="end_date" hidden></span>' +
+      '<div data-list="dates_excluded">' +
+      '<div class="date-row"><input type="date" value="2027-03-08"></div>' +
+      '<div class="date-row"><input type="date" value="2027-03-09"></div>' +
+      '</div>' +
+      '<span class="help field-err" data-err-for="dates_excluded" hidden></span>' +
+      '<div data-weekly>' +
+      '<button type="button" data-wd="Monday" data-p="1"></button>' +
+      '<button type="button" data-wd="Monday" data-p="2"></button>' +
+      '</div>' +
+      '<span class="help field-err" data-err-for="day_time_excluded" hidden></span>' +
+      '<div data-dated>' +
+      '<div class="dated-row"><input type="date" value="2027-03-09"><button type="button" data-p="1"></button></div>' +
+      '</div>' +
+      '<span class="help field-err" data-err-for="date_time_excluded" hidden></span>' +
+      '<div class="time-row"><input aria-label="Початок"><input aria-label="Кінець"></div>' +
+      '<div class="time-row"><input aria-label="Початок"><input aria-label="Кінець"></div>' +
+      '<span class="help field-err" data-err-for="time_schedule" hidden></span>';
+    return root;
+  }
+
+  test('SemConfig.showErrors: dates_excluded[i] writes under the list slot', function () {
+    var root = errorsRoot();
+    var unmatched = SemConfig.showErrors(root, [
+      { field: 'dates_excluded[1]', detail: 'Дата поза межами семестру' }
+    ]);
+    assertEqual(unmatched, []);
+    var slot = root.querySelector('[data-err-for="dates_excluded"]');
+    assertEqual(slot.textContent, 'Дата поза межами семестру');
+    assertEqual(slot.hidden, false);
+    var inputs = root.querySelectorAll('[data-list="dates_excluded"] input[type="date"]');
+    assertEqual(inputs[0].classList.contains('is-err'), false);
+    assertEqual(inputs[1].classList.contains('is-err'), true);
+  });
+
+  test('SemConfig.showErrors: day_time_excluded.Monday writes to the weekly slot', function () {
+    var root = errorsRoot();
+    SemConfig.showErrors(root, [{ field: 'day_time_excluded.Monday', detail: 'Пара вже зайнята' }]);
+    var slot = root.querySelector('[data-err-for="day_time_excluded"]');
+    assertEqual(slot.textContent, 'Пара вже зайнята');
+    assertEqual(slot.hidden, false);
+    assertEqual(root.querySelectorAll('[data-wd="Monday"].is-err').length, 2);
+    assertEqual(root.querySelector('[data-err-for="day_time_excluded"]').hidden, false);
+  });
+
+  test('SemConfig.showErrors: unknown field is returned and writes no slot', function () {
+    var root = errorsRoot();
+    var unmatched = SemConfig.showErrors(root, [
+      { field: 'foo', detail: 'Дивна помилка' },
+      { field: 'dates_excluded[0]', detail: 'Дата поза межами семестру' }
+    ]);
+    assertEqual(unmatched.length, 1);
+    assertEqual(unmatched[0].field, 'foo');
+    assertEqual(unmatched[0].detail, 'Дивна помилка');
+    assertEqual(root.querySelector('[data-err-for="foo"]'), null);
+    assertEqual(root.querySelectorAll('[data-err-for]').length, 5);
+    assertEqual(root.querySelector('[data-err-for="day_time_excluded"]').hidden, true);
+  });
+
+  test('SemConfig.clearErrors: hides slots, clears text and removes is-err', function () {
+    var root = errorsRoot();
+    SemConfig.showErrors(root, [
+      { field: 'dates_excluded[1]', detail: 'Дата поза межами семестру' },
+      { field: 'day_time_excluded.Monday', detail: 'Пара вже зайнята' },
+      { field: 'time_schedule[0]', detail: 'Неправильний час' },
+      { field: 'end_date', detail: 'Дата завершення раніше за початок' }
+    ]);
+    assert(root.querySelectorAll('.is-err').length > 0, 'expected marked controls');
+    SemConfig.clearErrors(root);
+    assertEqual(root.querySelectorAll('.is-err').length, 0);
+    Array.prototype.forEach.call(root.querySelectorAll('[data-err-for]'), function (slot) {
+      assertEqual(slot.hidden, true);
+      assertEqual(slot.textContent, '');
+    });
+  });
 })();
