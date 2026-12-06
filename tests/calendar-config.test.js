@@ -19,7 +19,7 @@
       time_schedule: TIMES4,
       dates_excluded: ['2027-03-08', '2027-01-01'],
       dates_included: ['2027-03-13'],
-      day_time_excluded: { Monday: [4, 5], Thursday: [2] },
+      day_time_excluded: { Monday: [3, 4], Thursday: [2] },
       date_time_excluded: { '2027-03-09': [3, 4] }
     };
     var root = mount(cfg, { start: '2027-02-01', end: '2027-06-30' });
@@ -28,7 +28,7 @@
     assertEqual(SemConfig.read(root), {
       dates_excluded: ['2027-03-08', '2027-01-01'],
       dates_included: ['2027-03-13'],
-      day_time_excluded: { Monday: [4, 5], Thursday: [2] },
+      day_time_excluded: { Monday: [3, 4], Thursday: [2] },
       date_time_excluded: { '2027-03-09': [3, 4] }
     });
   });
