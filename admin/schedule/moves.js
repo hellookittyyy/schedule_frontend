@@ -15,8 +15,8 @@
     max_daily: 'Перевищено ліміт пар на день',
     exam_per_day: 'Цього дня вже є екзамен',
     chain_order: 'Порушено порядок пар у ланцюжку',
-    daily_balance: 'Порушено денний баланс',
-    slot_unavailable: 'Слот недоступний',
+    daily_balance: 'Нерівномірне навантаження',
+    slot_unavailable: 'Слот неактивний',
     slot_other_semester: 'Слот іншого семестру'
   };
 
