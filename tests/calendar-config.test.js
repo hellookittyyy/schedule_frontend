@@ -2,6 +2,9 @@
 (function () {
   'use strict';
 
+  /* calendar.js is not listed in tests/index.html; load it synchronously before the tests run. */
+  if (!window.SemCalendar) document.write('<script src="/admin/semesters/calendar.js"><\/script>');
+
   var TIMES4 = [['08:30', '10:00'], ['10:10', '11:40'], ['12:00', '13:30'], ['13:40', '15:10']];
 
   function mount(config, opts) {
@@ -193,5 +196,34 @@
       assertEqual(slot.hidden, true);
       assertEqual(slot.textContent, '');
     });
+  });
+  test('SemCalendar.dayKind: configured weekend that is not Sat/Sun is off', function () {
+    assertEqual(SemCalendar.dayKind({ weekends: ['Friday'] }, '2027-03-05'), 'off');
+    assertEqual(SemCalendar.dayKind({ weekends: ['Monday', 'Tuesday'] }, '2027-03-05'), 'work');
+  });
+
+  test('SemCalendar.dayKind: date in dates_excluded is off', function () {
+    var config = { weekends: ['Saturday', 'Sunday'], dates_excluded: ['2027-03-08'] };
+    assertEqual(SemCalendar.dayKind(config, '2027-03-08'), 'off');
+  });
+
+  test('SemCalendar.dayKind: date in dates_included is extra', function () {
+    var config = { weekends: ['Saturday', 'Sunday'], dates_included: ['2027-03-14'] };
+    assertEqual(SemCalendar.dayKind(config, '2027-03-14'), 'extra');
+  });
+
+  test('SemCalendar.dayKind: normal working day', function () {
+    var config = { weekends: ['Saturday', 'Sunday'], dates_excluded: ['2027-03-08'] };
+    assertEqual(SemCalendar.dayKind(config, '2027-03-09'), 'work');
+    assertEqual(SemCalendar.dayKind({}, '2027-03-09'), 'work');
+  });
+
+  test('SemCalendar.dayKind: dates_included wins over dates_excluded', function () {
+    var config = {
+      weekends: ['Sunday'],
+      dates_excluded: ['2027-03-14'],
+      dates_included: ['2027-03-14']
+    };
+    assertEqual(SemCalendar.dayKind(config, '2027-03-14'), 'extra');
   });
 })();
