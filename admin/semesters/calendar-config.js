@@ -1,0 +1,241 @@
+/* Calendar constraints editor for the semester form (plan 0004 T1).
+   Four blocks: excluded dates, extra working dates, weekly blocked periods,
+   blocked periods on a date. Classic script: window.SemConfig. */
+(function () {
+  'use strict';
+
+  var esc = function (s) { return UI.escapeHtml(s); };
+  var ic = function (n, size) { return Icons.svg(n, { size: size || 16 }); };
+
+  var WEEKDAYS = [
+    ['Monday', 'Пн'], ['Tuesday', 'Вт'], ['Wednesday', 'Ср'], ['Thursday', 'Чт'],
+    ['Friday', 'Пт'], ['Saturday', 'Сб'], ['Sunday', 'Нд']
+  ];
+
+  function qsa(root, sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
+
+  function rangeAttrs(min, max) {
+    return (min ? ' min="' + esc(min) + '"' : '') + (max ? ' max="' + esc(max) + '"' : '');
+  }
+
+  function togglesHtml(n, on, wd) {
+    var html = '';
+    for (var p = 1; p <= n; p++) {
+      var active = !!(on && on[p]);
+      html += '<button type="button" class="p-toggle' + (active ? ' is-on' : '') + '"' +
+        (wd ? ' data-wd="' + esc(wd) + '"' : '') + ' data-p="' + p + '" aria-pressed="' +
+        (active ? 'true' : 'false') + '">' + p + '</button>';
+    }
+    return html;
+  }
+
+  function onMap(container) {
+    var map = {};
+    qsa(container, '[data-p].is-on').forEach(function (b) { map[Number(b.getAttribute('data-p'))] = true; });
+    return map;
+  }
+
+  function dateRowHtml(value, min, max) {
+    return '<div class="date-row">' +
+      '<input type="date" class="input"' + rangeAttrs(min, max) + ' value="' + esc(value || '') + '">' +
+      '<button type="button" class="icon-btn sm bare" data-rm-date aria-label="Прибрати дату">' + ic('x', 14) + '</button>' +
+      '</div>';
+  }
+
+  function datedRowHtml(value, n, periods, min, max) {
+    var on = {};
+    (periods || []).forEach(function (p) { on[Number(p)] = true; });
+    return '<div class="dated-row">' +
+      '<input type="date" class="input"' + rangeAttrs(min, max) + ' value="' + esc(value || '') + '">' +
+      '<span class="cfg-toggles">' + togglesHtml(n, on) + '</span>' +
+      '<button type="button" class="icon-btn sm bare" data-rm-dated aria-label="Прибрати дату">' + ic('x', 14) + '</button>' +
+      '</div>';
+  }
+
+  function addBtn(attr, value) {
+    return '<div><button type="button" class="btn btn-sm btn-ghost" ' + attr + '="' + esc(value) + '">' +
+      ic('plus', 14) + 'Додати дату</button></div>';
+  }
+
+  function listBlock(title, field, values, min, max) {
+    return '<div class="field"><span class="label">' + esc(title) + '</span>' +
+      '<div data-list="' + field + '">' +
+      (values || []).map(function (v) { return dateRowHtml(v, min, max); }).join('') +
+      '</div>' +
+      '<span class="help field-err" data-err-for="' + field + '" hidden></span>' +
+      addBtn('data-add-date', field) +
+      '</div>';
+  }
+
+  function weeklyBlock(n, dayTime) {
+    var rows = WEEKDAYS.map(function (d) {
+      var on = dayTime && dayTime[d[0]] || [];
+      var map = {};
+      on.forEach(function (p) { map[Number(p)] = true; });
+      return '<div class="cfg-wd" data-wd-row="' + d[0] + '"><span class="wd">' + d[1] + '</span>' +
+        '<span class="cfg-toggles">' + togglesHtml(n, map, d[0]) + '</span></div>';
+    }).join('');
+    return '<div class="field"><span class="label">Заблоковані пари щотижня</span>' +
+      '<div class="cfg-grid" data-weekly>' + rows + '</div>' +
+      '<span class="help">Пари, недоступні для планування щотижня (наприклад, кураторська година).</span>' +
+      '<span class="help field-err" data-err-for="day_time_excluded" hidden></span>' +
+      '</div>';
+  }
+
+  function datedBlock(n, dateTime, min, max) {
+    var rows = Object.keys(dateTime || {}).map(function (date) {
+      return datedRowHtml(date, n, dateTime[date], min, max);
+    }).join('');
+    return '<div class="field"><span class="label">Заблоковані пари на дату</span>' +
+      '<div data-dated>' + rows + '</div>' +
+      '<span class="help field-err" data-err-for="date_time_excluded" hidden></span>' +
+      addBtn('data-add-dated', '') +
+      '</div>';
+  }
+
+  function html(config, opts) {
+    var c = config || {};
+    opts = opts || {};
+    var start = opts.start || '';
+    var end = opts.end || '';
+    var n = (c.time_schedule || []).length;
+    return '<div data-cal-config>' +
+      listBlock('Святкові дні (без пар)', 'dates_excluded', c.dates_excluded, start, end) +
+      listBlock('Додаткові робочі дні', 'dates_included', c.dates_included, start, end) +
+      weeklyBlock(n, c.day_time_excluded) +
+      datedBlock(n, c.date_time_excluded, start, end) +
+      '</div>';
+  }
+
+  function dateValues(root, field) {
+    var out = [], seen = {};
+    qsa(root, '[data-list="' + field + '"] .date-row input[type="date"]').forEach(function (inp) {
+      var v = (inp.value || '').trim();
+      if (!v || seen[v]) return;
+      seen[v] = true;
+      out.push(v);
+    });
+    return out;
+  }
+
+  function read(root) {
+    var weekly = {};
+    qsa(root, '[data-weekly] [data-wd].is-on').forEach(function (b) {
+      var wd = b.getAttribute('data-wd');
+      (weekly[wd] = weekly[wd] || []).push(Number(b.getAttribute('data-p')));
+    });
+    var dayTime = {};
+    WEEKDAYS.forEach(function (d) {
+      var list = weekly[d[0]];
+      if (list && list.length) dayTime[d[0]] = list.sort(function (a, b) { return a - b; });
+    });
+
+    var dated = {}, seenDated = {};
+    qsa(root, '[data-dated] .dated-row').forEach(function (row) {
+      var inp = row.querySelector('input[type="date"]');
+      var v = ((inp && inp.value) || '').trim();
+      if (!v || seenDated[v]) return;
+      seenDated[v] = true;
+      var periods = [];
+      qsa(row, '[data-p].is-on').forEach(function (b) { periods.push(Number(b.getAttribute('data-p'))); });
+      periods.sort(function (a, b) { return a - b; });
+      if (periods.length) dated[v] = periods;
+    });
+
+    return {
+      dates_excluded: dateValues(root, 'dates_excluded'),
+      dates_included: dateValues(root, 'dates_included'),
+      day_time_excluded: dayTime,
+      date_time_excluded: dated
+    };
+  }
+
+  function setPeriods(root, n) {
+    n = Math.max(0, Number(n) || 0);
+    qsa(root, '[data-weekly] .cfg-wd').forEach(function (row) {
+      var wd = row.getAttribute('data-wd-row') || '';
+      var box = row.querySelector('.cfg-toggles');
+      if (!box) return;
+      box.innerHTML = togglesHtml(n, onMap(box), wd);
+    });
+    qsa(root, '[data-dated] .dated-row').forEach(function (row) {
+      var box = row.querySelector('.cfg-toggles');
+      if (!box) return;
+      box.innerHTML = togglesHtml(n, onMap(box));
+    });
+  }
+
+  function setRange(root, start, end) {
+    qsa(root, 'input[type="date"]').forEach(function (inp) {
+      if (start) inp.setAttribute('min', start); else inp.removeAttribute('min');
+      if (end) inp.setAttribute('max', end); else inp.removeAttribute('max');
+    });
+  }
+
+  function currentRange(root) {
+    var inp = root.querySelector('input[type="date"]');
+    return {
+      min: inp ? inp.getAttribute('min') || '' : '',
+      max: inp ? inp.getAttribute('max') || '' : ''
+    };
+  }
+
+  function bind(root, getPeriods) {
+    root.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+
+      var addDate = t.closest('[data-add-date]');
+      if (addDate && root.contains(addDate)) {
+        var field = addDate.getAttribute('data-add-date');
+        var list = root.querySelector('[data-list="' + field + '"]');
+        if (!list) return;
+        var range = currentRange(root);
+        list.insertAdjacentHTML('beforeend', dateRowHtml('', range.min, range.max));
+        var inp = list.lastElementChild && list.lastElementChild.querySelector('input[type="date"]');
+        if (inp) inp.focus();
+        return;
+      }
+
+      var addDated = t.closest('[data-add-dated]');
+      if (addDated && root.contains(addDated)) {
+        var box = root.querySelector('[data-dated]');
+        if (!box) return;
+        var r = currentRange(root);
+        box.insertAdjacentHTML('beforeend', datedRowHtml('', Number(getPeriods()) || 0, [], r.min, r.max));
+        var last = box.lastElementChild;
+        var di = last && last.querySelector('input[type="date"]');
+        if (di) di.focus();
+        return;
+      }
+
+      var rmDate = t.closest('[data-rm-date]');
+      if (rmDate && root.contains(rmDate)) {
+        var row = rmDate.closest('.date-row');
+        if (row) row.remove();
+        return;
+      }
+
+      var rmDated = t.closest('[data-rm-dated]');
+      if (rmDated && root.contains(rmDated)) {
+        var dRow = rmDated.closest('.dated-row');
+        if (dRow) dRow.remove();
+        return;
+      }
+
+      var toggle = t.closest('button[data-p]');
+      if (toggle && root.contains(toggle)) {
+        var on = toggle.classList.toggle('is-on');
+        toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+    });
+  }
+
+  window.SemConfig = {
+    html: html,
+    bind: bind,
+    read: read,
+    setPeriods: setPeriods,
+    setRange: setRange
+  };
+})();
