@@ -234,9 +234,11 @@
     d.rooms.forEach(function (r) { var n = r.room_type_details ? r.room_type_details.name : 'без типу'; types[n] = (types[n] || 0) + 1; });
     var typeLine = Object.keys(types).sort(function (a, b) { return types[b] - types[a]; })
       .map(function (k) { return k + ' ' + types[k]; }).join(' · ');
-    var issue = m.checks.find(function (c) { return c.id === 'feas-no-room'; }) ||
-      m.checks.find(function (c) { return c.id === 'plans-without-room'; });
-    var ok = m.checks.find(function (c) { return c.id === 'feasibility'; });
+    var noRoom = m.checks.find(function (c) { return c.id === 'feas-no-room'; });
+    var localNoRoom = m.checks.find(function (c) { return c.id === 'plans-without-room'; });
+    var feasAnswered = m.checks.some(function (c) {
+      return c.id === 'feasibility' || c.id.indexOf('feas-') === 0;
+    });
     function status(total, miss, bad, good) {
       if (!total) return ['warn', 'ще немає жодного запису'];
       return miss ? ['warn', bad] : ['ok', good];
@@ -252,9 +254,11 @@
         status: status(d.groups.length, gMiss, plural(gMiss, 'група', 'групи', 'груп') + ' без плану', 'усі мають навчальний план') }) +
       tile({ name: 'Аудиторії', icon: 'door', c: '--c1', count: st.rooms, href: '/admin/rooms/', metric: typeLine || null,
         status: !d.rooms.length ? ['warn', 'ще немає жодного запису']
-          : issue && issue.severity !== 'ok' ? ['warn', plural(issue.count, 'план', 'плани', 'планів') + ' без відповідної аудиторії']
-          : issue ? ['ok', 'для кожного плану є аудиторія']
-          : ok && ok.severity === 'ok' ? ['ok', 'для кожного плану є аудиторія'] : null }) +
+          : noRoom && noRoom.severity !== 'ok' ? ['warn', plural(noRoom.count, 'план', 'плани', 'планів') + ' без відповідної аудиторії']
+          : noRoom ? ['ok', 'для кожного плану є аудиторія']
+          : localNoRoom && localNoRoom.severity !== 'ok' ? ['warn', plural(localNoRoom.count, 'план', 'плани', 'планів') + ' без відповідної аудиторії']
+          : localNoRoom ? ['ok', 'для кожного плану є аудиторія']
+          : feasAnswered ? ['ok', 'для кожного плану є аудиторія'] : null }) +
       tile({ name: 'Предмети', icon: 'book', c: '--c3', count: st.subjects, href: '/admin/subjects/', filter: 'no-teacher',
         label: 'мають викладача', have: sWith, total: d.subjects.length, missing: sMiss,
         status: status(d.subjects.length, sMiss, plural(sMiss, 'предмет', 'предмети', 'предметів') + ' без викладача', 'усі мають викладача') }) +
