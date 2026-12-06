@@ -2,12 +2,12 @@
 let currentSemesterId = null;
 let semesters = [];
 let slots = [];
-let slotsById = {};
 let lessons = [];
 let roomsCache = [];
 let weekStartDate = null; // Monday of the displayed week
 let loadToken = 0;
 const view = { kind: 'all', value: '' };
+const moveTracker = ScheduleMoves.createTracker(() => ScheduleMoves.paint($('scheduleGrid'), moveTracker));
 
 const DAY_SHORT = { 1: 'Пн', 2: 'Вт', 3: 'Ср', 4: 'Чт', 5: 'Пт', 6: 'Сб', 7: 'Нд' };
 const DAY_NAMES = { 1: 'Понеділок', 2: 'Вівторок', 3: 'Середа', 4: 'Четвер', 5: 'П\'ятниця', 6: 'Субота', 7: 'Неділя' };
@@ -41,10 +41,20 @@ async function init() {
         const card = e.target.closest && e.target.closest('.ls');
         if (card && e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openLesson(+card.dataset.id); }
     });
+    layout.addEventListener('dragstart', e => {
+        const c = e.target.closest && e.target.closest('.ls');
+        if (c && !c.classList.contains('is-locked')) moveTracker.start(+c.dataset.id);
+    });
+    layout.addEventListener('dragend', () => moveTracker.end());
     UI.dnd(layout, {
         draggable: '.ls',
         dropzone: '.wk .cell[data-slot-id], .sch-bin-list',
-        onDrop: (card, zone) => moveLesson(+card.dataset.id, zone.dataset.slotId ? +zone.dataset.slotId : null)
+        canDrop: (card, zone) => {
+            if (!zone.dataset.slotId || zone.contains(card)) return true;
+            const s = moveTracker.status(zone.dataset.slotId);
+            return !(s && s.status === 'conflict');
+        },
+        onDrop: (card, zone) => dropLesson(+card.dataset.id, zone.dataset.slotId ? +zone.dataset.slotId : null)
     });
 
     await loadRooms();
@@ -99,8 +109,6 @@ async function loadSchedule(semesterId) {
         if (token !== loadToken) return;
         slots = slotsData.results || slotsData;
         lessons = lessonsData.results || lessonsData;
-        slotsById = {};
-        slots.forEach(s => { slotsById[s.id] = s; });
 
         // Start at the week of the earliest lesson, otherwise the current week.
         const dates = lessons.map(l => l.time_slot_details && l.time_slot_details.date).filter(Boolean).sort();
@@ -319,7 +327,8 @@ async function toggleLock(id) {
     lesson.is_locked = next;
     renderLessons();
     try {
-        await apiRequest(`/lessons/${id}/`, 'PATCH', { is_locked: next });
+        const response = await apiRequest(`/lessons/${id}/`, 'PATCH', { is_locked: next });
+        applyLesson(response);
         UI.toast(next ? 'Заняття закріплено' : 'Заняття відкріплено');
     } catch (error) {
         UI.toast('Помилка збереження', { type: 'err' });
@@ -328,19 +337,22 @@ async function toggleLock(id) {
     }
 }
 
+function applyLesson(updated) {
+    const i = lessons.findIndex(l => l.id === updated.id);
+    if (i !== -1) lessons[i] = updated;
+    renderLessons();
+}
+
 // Called from UI.dnd onDrop; a throw/reject makes UI.dnd put the card back and toast the message.
-async function moveLesson(id, slotId) {
+function dropLesson(id, slotId) {
     const lesson = lessons.find(l => l.id === id);
     if (!lesson) throw new Error('Заняття не знайдено');
     if (lesson.is_locked) throw new Error('Заняття закріплене');
-    try {
-        await apiRequest(`/lessons/${id}/`, 'PATCH', { time_slot: slotId });
-    } catch (error) {
-        throw new Error(`Помилка: ${error.message}`);
-    }
-    lesson.time_slot = slotId;
-    lesson.time_slot_details = slotId ? (slotsById[slotId] || null) : null;
-    renderLessons();
+    const info = slotId ? moveTracker.status(slotId) : null;
+    return ScheduleMoves.drop({ lessonId: id, slotId, info, confirmEl: $('moveConfirm') }).then(applyLesson, err => {
+        if (err && err.cancelled) { renderLessons(); return; }
+        throw err;
+    });
 }
 
 /* ---------- lesson drawer ---------- */
@@ -350,6 +362,7 @@ function openLesson(id) {
     const sp = lesson.study_plan_details || {};
     const slot = lesson.time_slot ? (lesson.time_slot_details || {}) : null;
     const locked = !!lesson.is_locked;
+    const unplaced = !lesson.time_slot;
     const type = lessonType(sp.class_type);
 
     const roomOptions = roomsCache.map(r =>
@@ -371,35 +384,65 @@ function openLesson(id) {
         row(sp.group ? 'Група' : 'Потік', esc(sp.group || sp.stream)) +
         row('Час', esc(when)) +
         '</dl>' +
+        (unplaced ? '<div class="sch-why" id="drWhy"><h3 class="sch-why-title">Чому не розміщено</h3><div class="sch-why-body"></div></div>' : '') +
         '<div class="field">' +
         '<label for="drRoom">Аудиторія</label>' +
-        `<select id="drRoom" class="select"${locked ? ' disabled' : ''}><option value="">Не призначено</option>${roomOptions}</select>` +
-        `<span class="help">${locked ? 'Пара закріплена: спершу розблокуйте її.' : 'Час змінюється перетягуванням у сітці.'}</span>` +
+        `<select id="drRoom" class="select"${locked || unplaced ? ' disabled' : ''}><option value="">Не призначено</option>${roomOptions}</select>` +
+        `<span class="help">${unplaced ? 'Спершу розмістіть заняття в сітці.' : locked ? 'Пара закріплена: спершу розблокуйте її.' : 'Час змінюється перетягуванням у сітці.'}</span>` +
+        '<div class="sch-room-err" id="drRoomErr" role="alert" hidden></div>' +
         '</div>';
 
     const foot = document.createElement('div');
     foot.style.cssText = 'display:flex;gap:8px';
     foot.innerHTML = '<button type="button" class="btn btn-ghost" data-act="cancel">Скасувати</button>' +
-        `<button type="button" class="btn btn-primary" data-act="save"${locked ? ' disabled' : ''}>Зберегти</button>`;
+        `<button type="button" class="btn btn-primary" data-act="save"${locked || unplaced ? ' disabled' : ''}>Зберегти</button>`;
 
     const d = UI.drawer({ title: 'Деталі заняття', body: body, foot: foot });
     foot.querySelector('[data-act="cancel"]').addEventListener('click', d.close);
+
+    if (unplaced) {
+        const whyBody = d.el.querySelector('.sch-why-body');
+        if (whyBody) {
+            UI.state(whyBody, 'loading', { text: 'Перевіряємо слоти…' });
+            apiRequest(`/lessons/${lesson.id}/slots/`).then(report => {
+                if (!document.contains(whyBody)) return;
+                const w = ScheduleMoves.why(report);
+                const line = w.free > 0
+                    ? `Вільних слотів: ${w.free} з ${w.total}. Перетягніть заняття в сітку.`
+                    : `Немає жодного вільного слоту з ${w.total}.`;
+                let html = `<p>${esc(line)}</p>`;
+                if (w.reasons.length) {
+                    html += '<ul class="sch-why-list">' + w.reasons.map(r =>
+                        `<li>${esc(r.label + ': ' + r.count + ' з ' + w.total + ' слотів')}</li>`
+                    ).join('') + '</ul>';
+                }
+                whyBody.innerHTML = html;
+            }, () => {
+                if (!document.contains(whyBody)) return;
+                UI.state(whyBody, 'error', { text: 'Не вдалося перевірити слоти' });
+            });
+        }
+    }
+
     const save = foot.querySelector('[data-act="save"]');
     save.addEventListener('click', async () => {
         const v = d.el.querySelector('#drRoom').value;
         const roomId = v ? parseInt(v, 10) : null;
         if (roomId === (lesson.room || null)) { d.close(); return; }
         save.disabled = true;
+        const errEl = d.el.querySelector('#drRoomErr');
         try {
-            await apiRequest(`/lessons/${lesson.id}/`, 'PATCH', { room: roomId });
-            lesson.room = roomId;
-            lesson.room_details = roomId ? (roomsCache.find(r => r.id === roomId) || null) : null;
-            renderLessons();
+            const response = await apiRequest(`/lessons/${lesson.id}/`, 'PATCH', { room: roomId });
+            applyLesson(response);
             UI.toast('Аудиторію змінено', { type: 'ok' });
             d.close();
         } catch (error) {
             console.error(error);
-            UI.toast('Помилка збереження аудиторії', { type: 'err' });
+            if (errEl) {
+                errEl.textContent = ScheduleMoves.reasons(error).join('; ');
+                errEl.hidden = false;
+            }
+            if (error.status !== 409) UI.toast('Помилка збереження аудиторії', { type: 'err' });
             save.disabled = false;
         }
     });
@@ -463,6 +506,9 @@ async function runGeneration(semId) {
         const data = await apiRequest('/generate-schedule/', 'POST', { semester_id: semId });
         if (!data.success) throw new Error(data.error || 'Невідома помилка');
         logBox.textContent = data.logs ? data.logs.join('\n') : 'Готово';
+        if (Array.isArray(data.issues) && data.issues.length) {
+            logBox.textContent += '\n\nПричини:\n' + data.issues.map(i => '• ' + i.detail).join('\n');
+        }
         Checks.invalidate(semId);
         await new Promise(r => setTimeout(r, 1000));
         loader.classList.remove('is-open');

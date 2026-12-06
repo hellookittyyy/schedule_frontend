@@ -79,11 +79,15 @@
   function themeIcon() { return icon(window.Theme && Theme.get() === 'dark' ? 'sun' : 'moon', 17); }
 
   function topHtml() {
+    var user = window.Auth && Auth.get();
     return '<button type="button" class="sh-menu-btn" aria-label="Меню" aria-controls="sh-nav" aria-expanded="false">' +
       icon('menu') + '</button>' +
       '<div class="sh-heading"><div class="sh-crumbs" hidden></div><h1 class="sh-title"></h1></div>' +
       '<div class="sh-actions"><span class="sh-page-actions" style="display:contents"></span>' +
-      '<button type="button" class="sh-theme" aria-label="Змінити тему">' + themeIcon() + '</button></div>';
+      '<button type="button" class="sh-theme" aria-label="Змінити тему">' + themeIcon() + '</button>' +
+      (user ? '<span class="sh-account">' + esc(user.username) + '</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm sh-logout">Вийти</button>' : '') +
+      '</div>';
   }
 
   /* ---------- drawer (below 980px) ---------- */
@@ -184,6 +188,8 @@
         if (window.Theme) Theme.toggle();
         themeBtn.innerHTML = themeIcon();
       });
+      var logoutBtn = top.querySelector('.sh-logout');
+      if (logoutBtn && window.Auth) logoutBtn.addEventListener('click', function () { Auth.logout(); });
 
       var hit = findActive(path);
       if (hit) {

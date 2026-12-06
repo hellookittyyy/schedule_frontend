@@ -11,6 +11,7 @@ py scripts/dev-server.py
 - Serves the repo root at `http://localhost:5500/` with `Cache-Control: no-store`. Use this one rather than `py -m http.server`, which lets the browser cache old files.
 - `.claude/launch.json` has two configs: `static` (this server) and `backend` (the Django server from `../schedule_backend`, port 8000).
 - Most pages need the backend running: on `localhost`, `assets/js/api.js` calls `http://127.0.0.1:8000/api`.
+- The admin needs a local staff user from the backend (`manage.py createsuperuser` in `../schedule_backend`); after sign-in the token lives in `localStorage['schedule.auth']`.
 
 ## Required after every CSS/JS change
 
@@ -42,7 +43,7 @@ Details are in `docs/design-system.md` and `docs/plans/0001-mosaic-redesign.md` 
 
 ## Checking changes
 
-There are no automated tests. After changing a page, go through the relevant part of `docs/regression-checklist.md` in the browser against the local backend, and check the console for errors.
+Automated tests run with `py scripts/run-tests.py` (headless Chrome, browser page `/tests/`). After changing a page, also go through the relevant part of `docs/regression-checklist.md` in the browser against the local backend, and check the console for errors.
 
 ## Git and deploy
 

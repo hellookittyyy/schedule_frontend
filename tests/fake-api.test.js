@@ -11,6 +11,7 @@ test('FakeApi: Checks.data reads through the replaced apiRequest', function () {
   FakeApi.route('GET /subjects/', []);
   FakeApi.route('GET /teachers/', []);
   FakeApi.route('GET /rooms/', []);
+  FakeApi.route('GET /semesters/1/feasibility/', { issues: [] });
 
   function cleanup() {
     FakeApi.reset();
@@ -20,7 +21,7 @@ test('FakeApi: Checks.data reads through the replaced apiRequest', function () {
   return Checks.data(1).then(function (d) {
     try {
       assertEqual(d.groups, groups, 'groups come from the fixture');
-      assertEqual(FakeApi.calls.length, 8, 'eight list endpoints were requested');
+      assertEqual(FakeApi.calls.length, 9, 'nine endpoints were requested');
     } finally {
       cleanup();
     }

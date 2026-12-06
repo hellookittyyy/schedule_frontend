@@ -2,7 +2,7 @@
 
 function checksFixture(o) {
   o = o || {};
-  return {
+  var out = {
     semester: { id: 1 },
     slots: o.slots || [],
     plans: o.plans || [],
@@ -12,6 +12,8 @@ function checksFixture(o) {
     teachers: o.teachers || [],
     rooms: o.rooms || []
   };
+  if ('feasibility' in o) out.feasibility = o.feasibility;
+  return out;
 }
 
 function checksById(list, id) {
@@ -155,4 +157,96 @@ test('Checks.stages: plans for only some groups, direct and via a stream', funct
   var viaDetails = checksById(Checks.stages(d, []), 'plans');
   assertEqual(viaDetails.done, true);
   assertEqual(viaDetails.meta, '2 з 2 груп');
+});
+
+test('Checks.evaluate: without feasibility data the client-side room check stays', function () {
+  var list = Checks.evaluate(1, checksFixture());
+  assert(checksById(list, 'plans-without-room'), 'plans-without-room is present');
+  assertEqual(checksById(list, 'feasibility'), undefined);
+  assert(list.every(function (c) { return c.id.indexOf('feas-') !== 0; }), 'no server feasibility rows');
+});
+
+test('Checks.evaluate: empty feasibility issues replace the room check with one ok row', function () {
+  var without = Checks.evaluate(1, checksFixture());
+  var list = Checks.evaluate(1, checksFixture({ feasibility: { issues: [] } }));
+  assertEqual(checksById(list, 'plans-without-room'), undefined);
+  var ok = list.filter(function (c) { return c.id === 'feasibility'; });
+  assertEqual(ok.length, 1);
+  assertEqual(ok[0].severity, 'ok');
+  assertEqual(ok[0].title, 'Навантаження вміщується в розклад, аудиторії є для всіх планів');
+  assertEqual(list.length, without.length);
+});
+
+test('Checks.evaluate: feasibility issues become blocker and warning rows', function () {
+  var list = Checks.evaluate(1, checksFixture({
+    slots: [{ id: 1 }],
+    rooms: [{ id: 1, name: '101', capacity: 30, room_type: 1 }],
+    groups: [{ id: 1, name: 'ФЕІ-21', amount: 20 }],
+    subjects: [{ id: 10, name: 'Математика' }],
+    teachers: [{ id: 1, name: 'Іваненко', subjects: [10] }],
+    plans: [{ id: 1, subject: 10, group: 1, required_room_type: 1, teacher: 1 }],
+    feasibility: { issues: [
+      { code: 'teacher_overload', entity: { id: 1, name: 'К' }, numbers: { demand: 160, capacity: 72 } },
+      { code: 'teacher_overload', entity: { id: 2, name: 'Іваненко' }, numbers: { demand: 80, capacity: 72 } },
+      { code: 'no_room', entity: { id: 3, name: 'ФЕІ-21' }, numbers: { audience: 50, largest: 40 } },
+      { code: 'room_type_overload', entity: { id: 4, name: 'Лабораторія' },
+        numbers: { demand: 30, capacity: 10 } }
+    ] }
+  }));
+
+  var overload = checksById(list, 'feas-teacher-overload');
+  assertEqual(overload.severity, 'block');
+  assertEqual(overload.items.length, 2);
+  assertEqual(overload.items[0].label, 'К (160 занять на 72 слотів)');
+  assertEqual(overload.action.href, '/admin/study-plans/?semester=1');
+
+  var noRoom = checksById(list, 'feas-no-room');
+  assertEqual(noRoom.severity, 'block');
+  assertEqual(noRoom.items.length, 1);
+  assertEqual(noRoom.items[0].label, 'ФЕІ-21 (50 місць, найбільша 40)');
+
+  assertEqual(checksById(list, 'feas-room-type-overload').severity, 'warn');
+  assertEqual(Checks.isBlocked(list), true);
+  var readiness = Checks.readiness(list);
+  assertEqual(readiness.capped, true);
+  assertEqual(readiness.pct, 50);
+});
+
+test('Checks.evaluate: a feasibility request error falls back to the room check and warns', function () {
+  var err = new Error('x');
+  err.status = 500;
+  var list = Checks.evaluate(1, checksFixture({ feasibility: { error: err } }));
+  assert(checksById(list, 'plans-without-room'), 'plans-without-room is present');
+  var warn = list.filter(function (c) { return c.id === 'feasibility'; });
+  assertEqual(warn.length, 1);
+  assertEqual(warn[0].severity, 'warn');
+  assertEqual(warn[0].items, []);
+});
+
+test('Checks.data: a 500 from feasibility is kept on the data', function () {
+  FakeApi.reset();
+  FakeApi.install();
+  var err = new Error('x');
+  err.status = 500;
+  try {
+    FakeApi.route('GET /semesters/987654/', { id: 987654 });
+    FakeApi.route('GET /semesters/987654/slots/', []);
+    FakeApi.route('GET /study_plans/?semester=987654', []);
+    FakeApi.route('GET /groups/', []);
+    FakeApi.route('GET /streams/', []);
+    FakeApi.route('GET /subjects/', []);
+    FakeApi.route('GET /teachers/', []);
+    FakeApi.route('GET /rooms/', []);
+    FakeApi.route('GET /semesters/987654/feasibility/', function () { throw err; });
+    return Checks.data(987654).then(function (d) {
+      assertEqual(d.feasibility.error.status, 500);
+    }).finally(function () {
+      Checks.invalidate();
+      FakeApi.reset();
+    });
+  } catch (e) {
+    Checks.invalidate();
+    FakeApi.reset();
+    throw e;
+  }
 });

@@ -1,0 +1,7 @@
+/* Сторінка входу (plan 0003 T5). Layout only; colours from tokens.css. */
+.login-page{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg)}
+.login-card{width:100%;max-width:360px}
+.login-title{margin:0 0 18px;font-size:var(--h2-size);font-weight:600;letter-spacing:-.015em}
+#loginForm{display:flex;flex-direction:column;gap:14px}
+#lg-error{color:var(--high)}
+#lg-error[hidden]{display:none}

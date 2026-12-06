@@ -12,6 +12,9 @@ async function apiRequest(endpoint, method = 'GET', body = null) {
     };
     if (body) options.body = JSON.stringify(body);
 
+    const auth = window.Auth && window.Auth.get();
+    if (auth && auth.token) options.headers.Authorization = 'Token ' + auth.token;
+
     let response;
     try {
         response = await fetch(`${API_BASE_URL}${endpoint}`, options);
@@ -46,6 +49,10 @@ async function apiRequest(endpoint, method = 'GET', body = null) {
     }
 
     if (!response.ok) {
+        if (response.status === 401 && window.Auth && window.Auth.isAdminPath()) {
+            window.Auth.clear();
+            window.Auth.redirectToLogin();
+        }
         const error = new Error((data && data.detail) || `Помилка сервера (${response.status})`);
         error.status = response.status; // Важливо для обробки 409 Conflict
         error.data = data;

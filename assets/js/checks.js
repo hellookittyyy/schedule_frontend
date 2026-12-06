@@ -17,10 +17,13 @@
         get('/semesters/' + encodeURIComponent(key) + '/'),
         get('/semesters/' + encodeURIComponent(key) + '/slots/'),
         get('/study_plans/?semester=' + encodeURIComponent(key)),
-        get('/groups/'), get('/streams/'), get('/subjects/'), get('/teachers/'), get('/rooms/')
+        get('/groups/'), get('/streams/'), get('/subjects/'), get('/teachers/'), get('/rooms/'),
+        get('/semesters/' + encodeURIComponent(key) + '/feasibility/').then(function (r) {
+          return { issues: (r && r.issues) || [] };
+        }, function (err) { return { error: err }; })
       ]).then(function (r) {
         return { semester: r[0], slots: r[1], plans: r[2], groups: r[3], streams: r[4],
-          subjects: r[5], teachers: r[6], rooms: r[7] };
+          subjects: r[5], teachers: r[6], rooms: r[7], feasibility: r[8] };
       });
       p.catch(function () { if (cache[key] === p) delete cache[key]; });
       cache[key] = p;
@@ -102,11 +105,57 @@
           return (p.required_room_type == null || roomTypeId(r) === p.required_room_type) && (r.capacity || 0) >= need;
         });
       });
-      add({ id: 'plans-without-room', severity: noRoom.length ? 'warn' : 'ok',
-        title: noRoom.length ? 'Планів без відповідної аудиторії (тип або місткість): ' + noRoom.length
-          : 'Для кожного плану є аудиторія потрібного типу й місткості',
-        items: noRoom.map(function (p) { return { id: p.id, label: planLabel(p) }; }),
-        action: { label: 'Аудиторії', href: '/admin/rooms/' } });
+      var feas = d.feasibility;
+      var hasFeas = feas !== undefined && !feas.error;
+      if (!hasFeas) {
+        add({ id: 'plans-without-room', severity: noRoom.length ? 'warn' : 'ok',
+          title: noRoom.length ? 'Планів без відповідної аудиторії (тип або місткість): ' + noRoom.length
+            : 'Для кожного плану є аудиторія потрібного типу й місткості',
+          items: noRoom.map(function (p) { return { id: p.id, label: planLabel(p) }; }),
+          action: { label: 'Аудиторії', href: '/admin/rooms/' } });
+      }
+      if (feas !== undefined && feas.error) {
+        add({ id: 'feasibility', severity: 'warn',
+          title: 'Не вдалося перевірити навантаження: ' + UI.errorText(feas.error), items: [] });
+      }
+      if (hasFeas) {
+        var FEAS_CODES = ['teacher_overload', 'group_overload', 'no_room', 'room_type_overload'];
+        var byCode = {};
+        (Array.isArray(feas.issues) ? feas.issues : []).forEach(function (i) {
+          if (!i || FEAS_CODES.indexOf(i.code) === -1) return;
+          (byCode[i.code] = byCode[i.code] || []).push(i);
+        });
+        function feasItems(list) {
+          return list.map(function (i) {
+            var e = i.entity || {};
+            var n = i.numbers || {};
+            var label;
+            if (i.code === 'no_room') {
+              label = (e.name || '') + ' (' + (n.audience || 0) + ' місць, найбільша ' + (n.largest || 0) + ')';
+            } else {
+              label = (e.name || '') + ' (' + (n.demand || 0) + ' занять на ' + (n.capacity || 0) + ' слотів)';
+            }
+            return { id: e.id, label: label, detail: i.detail || '' };
+          });
+        }
+        var plansHref = '/admin/study-plans/?semester=' + sid;
+        if (byCode.teacher_overload) add({ id: 'feas-teacher-overload', severity: 'block',
+          title: 'Викладачам не вистачає слотів: ' + byCode.teacher_overload.length,
+          items: feasItems(byCode.teacher_overload), action: { label: 'Плани', href: plansHref } });
+        if (byCode.group_overload) add({ id: 'feas-group-overload', severity: 'block',
+          title: 'Групам не вистачає слотів: ' + byCode.group_overload.length,
+          items: feasItems(byCode.group_overload), action: { label: 'Плани', href: plansHref } });
+        if (byCode.no_room) add({ id: 'feas-no-room', severity: 'block',
+          title: 'Планів без аудиторії потрібного типу й місткості: ' + byCode.no_room.length,
+          items: feasItems(byCode.no_room), action: { label: 'Аудиторії', href: '/admin/rooms/' } });
+        if (byCode.room_type_overload) add({ id: 'feas-room-type-overload', severity: 'warn',
+          title: 'Аудиторій потрібного типу замало на всі заняття: ' + byCode.room_type_overload.length,
+          items: feasItems(byCode.room_type_overload), action: { label: 'Аудиторії', href: '/admin/rooms/' } });
+        if (!byCode.teacher_overload && !byCode.group_overload && !byCode.no_room && !byCode.room_type_overload) {
+          add({ id: 'feasibility', severity: 'ok',
+            title: 'Навантаження вміщується в розклад, аудиторії є для всіх планів', items: [] });
+        }
+      }
 
       var tById = {};
       d.teachers.forEach(function (t) { tById[t.id] = t; });
