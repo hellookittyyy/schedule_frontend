@@ -124,6 +124,7 @@
     function cancel() {
       if (pending) return;
       finish();
+      if (opts.onNo) opts.onNo();
     }
     function onKey(e) {
       if (e.key === 'Escape' || e.key === 'Esc') { e.stopPropagation(); cancel(); }
