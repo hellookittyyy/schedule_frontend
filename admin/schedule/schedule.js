@@ -342,8 +342,7 @@ async function toggleLock(id) {
 
 function applyLesson(updated) {
     const i = lessons.findIndex(l => l.id === updated.id);
-    if (i === -1) lessons.push(updated);
-    else lessons[i] = updated;
+    if (i !== -1) lessons[i] = updated;
     renderLessons();
 }
 
@@ -416,14 +415,11 @@ function openLesson(id) {
             d.close();
         } catch (error) {
             console.error(error);
-            if (error.status === 409) {
-                if (errEl) {
-                    errEl.textContent = ScheduleMoves.reasons(error).join('; ');
-                    errEl.hidden = false;
-                }
-            } else {
-                UI.toast('Помилка збереження аудиторії', { type: 'err' });
+            if (errEl) {
+                errEl.textContent = ScheduleMoves.reasons(error).join('; ');
+                errEl.hidden = false;
             }
+            if (error.status !== 409) UI.toast('Помилка збереження аудиторії', { type: 'err' });
             save.disabled = false;
         }
     });
