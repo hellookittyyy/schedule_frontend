@@ -2,7 +2,6 @@
 let currentSemesterId = null;
 let semesters = [];
 let slots = [];
-let slotsById = {};
 let lessons = [];
 let roomsCache = [];
 let weekStartDate = null; // Monday of the displayed week
@@ -110,8 +109,6 @@ async function loadSchedule(semesterId) {
         if (token !== loadToken) return;
         slots = slotsData.results || slotsData;
         lessons = lessonsData.results || lessonsData;
-        slotsById = {};
-        slots.forEach(s => { slotsById[s.id] = s; });
 
         // Start at the week of the earliest lesson, otherwise the current week.
         const dates = lessons.map(l => l.time_slot_details && l.time_slot_details.date).filter(Boolean).sort();
