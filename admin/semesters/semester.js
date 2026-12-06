@@ -508,8 +508,11 @@
       }
       var rm = e.target.closest('[data-rm-time]');
       if (rm) {
-        rm.closest('.time-row').remove();
+        var row = rm.closest('.time-row');
+        var idx = Array.prototype.indexOf.call(form.querySelectorAll('.time-row'), row);
+        row.remove();
         numberTimes(form);
+        SemConfig.dropPeriod(cfg, idx + 1);
         SemConfig.setPeriods(cfg, form.querySelectorAll('.time-row').length);
       }
     });

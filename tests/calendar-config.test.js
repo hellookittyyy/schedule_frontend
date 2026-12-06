@@ -82,6 +82,42 @@
     });
   });
 
+  test('SemConfig.dropPeriod: deleting a time row drops that period and shifts the rest', function () {
+    var root = mount({
+      time_schedule: TIMES4,
+      day_time_excluded: { Monday: [2, 3, 4] },
+      date_time_excluded: { '2027-03-09': [1, 4] }
+    });
+    SemConfig.dropPeriod(root, 2);
+    SemConfig.setPeriods(root, 3);
+    var out = SemConfig.read(root);
+    assertEqual(out.day_time_excluded, { Monday: [2, 3] });
+    assertEqual(out.date_time_excluded, { '2027-03-09': [1, 3] });
+    assertEqual(root.querySelectorAll('[data-weekly] [data-wd="Monday"] [data-p]').length, 3);
+  });
+
+  test('SemConfig.bind: first added date uses the wrapper range when no rows exist', function () {
+    var root = mount({
+      time_schedule: TIMES4,
+      dates_excluded: [],
+      date_time_excluded: {}
+    }, { start: '2027-02-01', end: '2027-06-30' });
+    assertEqual(root.querySelectorAll('input[type="date"]').length, 0);
+    SemConfig.bind(root, function () { return 0; });
+
+    root.querySelector('[data-add-date="dates_excluded"]').click();
+    var first = root.querySelector('[data-list="dates_excluded"] input[type="date"]');
+    assertEqual(first.getAttribute('min'), '2027-02-01');
+    assertEqual(first.getAttribute('max'), '2027-06-30');
+
+    SemConfig.setRange(root, '2027-03-01', '2027-05-01');
+    root.querySelector('[data-add-date="dates_excluded"]').click();
+    var rows = root.querySelectorAll('[data-list="dates_excluded"] .date-row');
+    var second = rows[rows.length - 1].querySelector('input[type="date"]');
+    assertEqual(second.getAttribute('min'), '2027-03-01');
+    assertEqual(second.getAttribute('max'), '2027-05-01');
+  });
+
   test('SemConfig.bind: add/remove rows and toggle periods', function () {
     var root = mount({
       time_schedule: [['08:30', '10:00'], ['10:10', '11:40']],

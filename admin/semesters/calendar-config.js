@@ -99,7 +99,9 @@
     var start = opts.start || '';
     var end = opts.end || '';
     var n = (c.time_schedule || []).length;
-    return '<div data-cal-config>' +
+    return '<div data-cal-config' +
+      (start ? ' data-start="' + esc(start) + '"' : '') +
+      (end ? ' data-end="' + esc(end) + '"' : '') + '>' +
       listBlock('Святкові дні (без пар)', 'dates_excluded', c.dates_excluded, start, end) +
       listBlock('Додаткові робочі дні', 'dates_included', c.dates_included, start, end) +
       weeklyBlock(n, c.day_time_excluded) +
@@ -165,19 +167,48 @@
     });
   }
 
+  function dropPeriod(root, p) {
+    p = Number(p);
+    if (p < 1) return;
+    qsa(root, '.cfg-toggles').forEach(function (box) {
+      var dropped = null;
+      qsa(box, '[data-p]').forEach(function (b) {
+        var n = Number(b.getAttribute('data-p'));
+        if (n === p) { dropped = b; return; }
+        if (n > p) {
+          b.setAttribute('data-p', String(n - 1));
+          b.textContent = String(n - 1);
+        }
+      });
+      if (dropped && dropped.parentNode) dropped.parentNode.removeChild(dropped);
+    });
+  }
+
+  function wrapOf(root) {
+    return root.hasAttribute && root.hasAttribute('data-cal-config')
+      ? root : root.querySelector('[data-cal-config]');
+  }
+
   function setRange(root, start, end) {
     qsa(root, 'input[type="date"]').forEach(function (inp) {
       if (start) inp.setAttribute('min', start); else inp.removeAttribute('min');
       if (end) inp.setAttribute('max', end); else inp.removeAttribute('max');
     });
+    var wrap = wrapOf(root);
+    if (wrap) {
+      if (start) wrap.setAttribute('data-start', start); else wrap.removeAttribute('data-start');
+      if (end) wrap.setAttribute('data-end', end); else wrap.removeAttribute('data-end');
+    }
   }
 
   function currentRange(root) {
     var inp = root.querySelector('input[type="date"]');
-    return {
-      min: inp ? inp.getAttribute('min') || '' : '',
-      max: inp ? inp.getAttribute('max') || '' : ''
-    };
+    var wrap = wrapOf(root);
+    var min = inp ? inp.getAttribute('min') || '' : '';
+    var max = inp ? inp.getAttribute('max') || '' : '';
+    if (!min && wrap) min = wrap.getAttribute('data-start') || '';
+    if (!max && wrap) max = wrap.getAttribute('data-end') || '';
+    return { min: min, max: max };
   }
 
   function bind(root, getPeriods) {
@@ -308,6 +339,7 @@
     bind: bind,
     read: read,
     setPeriods: setPeriods,
+    dropPeriod: dropPeriod,
     setRange: setRange,
     showErrors: showErrors,
     clearErrors: clearErrors
