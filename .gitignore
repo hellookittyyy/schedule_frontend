@@ -3,3 +3,12 @@
 .env.production
 dist/
 node_modules/
+# Local only: tool configs, design mockups, caches (never commit these)
+.claude/
+design/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

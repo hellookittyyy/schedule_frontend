@@ -1,7 +1,7 @@
 # Schedule Frontend
 
 Фронтенд системи складання розкладу. Статичні HTML/CSS/JS-сторінки, розміщені в корені сервера (без підшляху).
-Дизайн: Mosaic. Опис компонентів і токенів: [`docs/design-system.md`](docs/design-system.md), живий довідник: [`design/system.html`](design/system.html).
+Дизайн: Mosaic. Опис компонентів і токенів: [`docs/design-system.md`](docs/design-system.md).
 
 ---
 ## Публічна сторінка
