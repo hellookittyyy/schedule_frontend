@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved 2026-12-06; delegated to omp (§6), in progress on `p1-fixes`. Phases 1–2 wait on the backend phases with the same numbers; phase 3 (B-7) can go first. |
+| Status | Phases 1–3 implemented on p1-fixes, not deployed; needs backend p1-fixes. |
 | Baseline | frontend `014b542` (branch `p0-fixes`, plan 0003 done, not deployed). New branch `p1-fixes`, from `main` once 0003 is deployed, otherwise from `p0-fixes`. |
 | Lead plan | Backend [`schedule_backend/docs/plans/0004-p1-calendar-constraints-demo-data.md`](../../../schedule_backend/docs/plans/0004-p1-calendar-constraints-demo-data.md). Findings, decisions and the config format live there. |
 | Scope | `admin/semesters/semester.js`, `admin/semesters/calendar.js`, `assets/css/pages/semester.css`, `admin/constraints/constraint.js`, `tests/`, `docs/regression-checklist.md`. |
