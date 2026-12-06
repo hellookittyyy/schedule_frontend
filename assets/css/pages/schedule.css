@@ -35,3 +35,8 @@
 .sch-dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px 14px;margin:0 0 20px;font-size:13.5px}
 .sch-dl dt{color:var(--muted)}
 .sch-dl dd{margin:0}
+
+.wk .cell.sch-warn{background:color-mix(in srgb,var(--mid) 16%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mid) 55%,transparent)}
+.wk .cell.sch-no{background:color-mix(in srgb,var(--high) 10%,var(--surface))}
+.wk .cell.sch-no.is-conflict{box-shadow:inset 0 0 0 2px var(--high)}
+.sch-room-err{margin-top:6px;font-size:12.5px;color:var(--high)}
