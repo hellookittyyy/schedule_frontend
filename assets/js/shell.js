@@ -85,7 +85,7 @@
       '<div class="sh-heading"><div class="sh-crumbs" hidden></div><h1 class="sh-title"></h1></div>' +
       '<div class="sh-actions"><span class="sh-page-actions" style="display:contents"></span>' +
       '<button type="button" class="sh-theme" aria-label="Змінити тему">' + themeIcon() + '</button>' +
-      (user ? '<span class="sh-user">' + esc(user.username) + '</span>' +
+      (user ? '<span class="sh-account">' + esc(user.username) + '</span>' +
         '<button type="button" class="btn btn-ghost btn-sm sh-logout">Вийти</button>' : '') +
       '</div>';
   }

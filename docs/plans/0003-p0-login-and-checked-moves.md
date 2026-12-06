@@ -102,9 +102,9 @@ Then `py scripts/version-assets.py` adds the hashes.
 
 #### T6 — shell user block (`assets/js/shell.js`, `assets/css/shell.css`)
 
-- In `topHtml()`, inside `.sh-actions` after the theme button: when `window.Auth && Auth.get()`, add `<span class="sh-user">` + escaped username + `</span><button type="button" class="btn btn-ghost btn-sm sh-logout">Вийти</button>`. Use the existing `esc()`.
+- In `topHtml()`, inside `.sh-actions` after the theme button: when `window.Auth && Auth.get()`, add `<span class="sh-account">` + escaped username + `</span><button type="button" class="btn btn-ghost btn-sm sh-logout">Вийти</button>`. Use the existing `esc()`.
 - In `render()`, after the theme button wiring: if `.sh-logout` exists, its click → `Auth.logout()`.
-- `shell.css`: `.sh-user{font-size:13px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`.
+- `shell.css`: `.sh-account{font-size:13px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` (the design mockups keep `.sh-user` for the sidebar block).
 
 #### T7 — tests (`tests/auth.test.js`, `tests/api.test.js`, `tests/login.test.js` new; `tests/index.html`)
 

@@ -24,7 +24,8 @@
 .sh-nav-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .sh-nav-count{margin-left:auto;font-size:12px;color:var(--nav-text);opacity:.7;font-variant-numeric:tabular-nums}
 .sh-nav-foot{margin-top:auto}
-.sh-user{font-size:13px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-user{display:flex;align-items:center;gap:10px;margin:8px 0 0;padding:12px 10px 0;border-top:1px solid var(--nav-line)}
+.sh-account{font-size:13px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh-avatar{width:32px;height:32px;border-radius:50%;background:var(--nav-active-bg);color:var(--nav-active-text);font-size:12px;font-weight:600;display:inline-grid;place-items:center;flex:none}
 .sh-user-name{font-weight:600;color:var(--nav-strong);font-size:13px}
 .sh-user-role{font-size:12px;color:var(--nav-text)}
