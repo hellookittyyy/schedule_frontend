@@ -93,7 +93,7 @@
     var out = SemConfig.read(root);
     assertEqual(out.day_time_excluded, { Monday: [2, 3] });
     assertEqual(out.date_time_excluded, { '2027-03-09': [1, 3] });
-    assertEqual(root.querySelectorAll('[data-weekly] [data-wd="Monday"] [data-p]').length, 3);
+    assertEqual(root.querySelectorAll('[data-weekly] [data-wd="Monday"][data-p]').length, 3);
   });
 
   test('SemConfig.bind: first added date uses the wrapper range when no rows exist', function () {
