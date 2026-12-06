@@ -2,9 +2,6 @@
 (function () {
   'use strict';
 
-  /* calendar.js is not listed in tests/index.html; load it synchronously before the tests run. */
-  if (!window.SemCalendar) document.write('<script src="/admin/semesters/calendar.js"><\/script>');
-
   var TIMES4 = [['08:30', '10:00'], ['10:10', '11:40'], ['12:00', '13:30'], ['13:40', '15:10']];
 
   function mount(config, opts) {
