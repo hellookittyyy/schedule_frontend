@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 2026-12-06, not started. Waits on the backend phase with the same number. |
+| Status | Phase 1 implemented on `p0-fixes` (2026-12-06); backend phase done. Phases 2–3 not started. |
 | Baseline | frontend `86173f8` (`main`, not pushed); branch `remove-test-checklist` (`5c9a52c`) is one commit ahead and unmerged. New branch `p0-fixes` from `main`. |
 | Lead plan | Backend [`schedule_backend/docs/plans/0003-p0-access-and-lesson-integrity.md`](../../../schedule_backend/docs/plans/0003-p0-access-and-lesson-integrity.md). Findings, decisions and the API contract live there; this plan covers only the frontend side. |
 | Scope | `assets/js/api.js`, new `assets/js/auth.js`, `assets/js/auth-boot.js` and `admin/login/`, the `<head>` of every admin page, `assets/js/shell.js`, `admin/schedule/schedule.js`, `assets/js/checks.js`, `admin/semesters/semester.js`, `tests/`, `docs/regression-checklist.md`. The public page `index.html` must behave exactly as today. |
