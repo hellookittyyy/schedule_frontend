@@ -16,8 +16,8 @@
 .sh-title .badge{margin-left:10px;vertical-align:middle}
 
 /* current-semester hint */
-.sem-hint{align-items:center}
-.sem-hint .grow{min-width:0}
+.sem-hint{align-items:center;flex-wrap:wrap}
+.sem-hint .grow{flex:1 1 280px;min-width:0}
 .sem-hint .danger{margin:0;padding:0;border:0;background:none;flex-wrap:wrap}
 .sem-hint .danger.is-confirm{width:100%}
 
