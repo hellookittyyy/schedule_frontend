@@ -17,7 +17,7 @@
     <main class="login-page">
         <section class="card login-card" aria-labelledby="loginTitle">
             <h1 class="login-title" id="loginTitle">Вхід до адмін-панелі</h1>
-            <form id="loginForm" novalidate>
+            <form id="loginForm" method="post" novalidate>
                 <div class="field">
                     <label for="lg-user">Логін</label>
                     <input class="input" id="lg-user" name="username" autocomplete="username" required>
@@ -27,7 +27,7 @@
                     <input class="input" id="lg-pass" name="password" type="password" autocomplete="current-password" required>
                 </div>
                 <p id="lg-error" class="hint" role="alert" hidden></p>
-                <button type="submit" class="btn btn-primary btn-block">Увійти</button>
+                <button type="submit" class="btn btn-primary btn-block" disabled>Увійти</button>
             </form>
         </section>
     </main>
@@ -35,6 +35,6 @@
     <script src="/assets/js/auth.js?v=237a67cd"></script>
     <script src="/assets/js/api.js?v=8b20a9df"></script>
     <script src="/assets/js/ui.js?v=ec4d50f9"></script>
-    <script src="login.js?v=751c6db4"></script>
+    <script src="login.js?v=16a36023"></script>
 </body>
 </html>

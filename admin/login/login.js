@@ -23,6 +23,12 @@
     var form = document.getElementById('loginForm');
     if (!form) return;
 
+    var params = new URLSearchParams(location.search);
+    if (params.has('username') || params.has('password')) {
+      var next = params.get('next');
+      history.replaceState(null, '', location.pathname + (next ? '?next=' + encodeURIComponent(next) : ''));
+    }
+
     if (Auth.token()) {
       Auth.go(nextFrom(location.search));
       return;
@@ -48,6 +54,7 @@
       });
     });
 
+    submit.disabled = false;
     user.focus();
   }
 
