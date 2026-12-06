@@ -217,6 +217,66 @@ Only `tokens.css` variables; no new colours.
 - Decisions 9–10 in `checks.js`, `semester.js`, `schedule.js`; `checks.test.js` for the new blocking items.
 - **Done when:** on the local DB semester 1 shows two `teacher_overload` blockers (К, Д) and semester 4 shows `no_room` for group 2.4's labs; an unplaced 2.4 lab explains itself in the drawer.
 
+### Phase 3 — executable tasks
+
+Backend phase 3 (`schedule_backend` `p0-fixes`, plan §6c): `GET /semesters/{id}/feasibility/` → `{semester, issues:[{code, severity:'block'|'warn', entity:{type, id, name}, detail, numbers}]}`. Codes: `teacher_overload` (block, numbers `{demand, capacity}`), `group_overload` (block, same), `no_room` (block, `{audience, largest}`, entity type `plan`), `room_type_overload` (warn, `{demand, capacity}`). `POST /generate-schedule/` responses carry the same `issues`. `GET /lessons/{id}/slots/` (phase 2) gives `slots[].status` and `summary {code: n}`.
+
+Baseline on `p0-fixes` `2fec542`: `PASS 56/56`.
+
+**Verify command:** `py scripts/version-assets.py --check && py scripts/run-tests.py` — both exit 0, `PASS n/n` with n > 56.
+
+**Rules:** same as phase 2. Do not touch `index.html`, `js/public.js`, `design/`.
+
+#### T1 — `assets/js/checks.js` — feasibility in the preflight
+
+- `data()`: add an eighth request `get('/semesters/' + key + '/feasibility/')` wrapped so it never rejects: `.then(function (r) { return { issues: (r && r.issues) || [] }; }, function (err) { return { error: err }; })`; store as `d.feasibility`.
+- `evaluate()`:
+  - `d.feasibility` **undefined** (old fixtures, old backend shape) → behaviour exactly as today.
+  - `d.feasibility.error` → as today, plus one `warn` check `{id: 'feasibility', title: 'Не вдалося перевірити навантаження: ' + UI.errorText(err), items: []}`.
+  - `d.feasibility.issues` (array) → **drop** the client-side `plans-without-room` check (the server's `no_room` replaces it; `teacher-not-on-subject` stays) and add, in this order, one check per code that has issues:
+    - `feas-teacher-overload` block, title `'Викладачам не вистачає слотів: ' + n`, action `{label: 'Плани', href: '/admin/study-plans/?semester=' + sid}`;
+    - `feas-group-overload` block, `'Групам не вистачає слотів: ' + n`, same action;
+    - `feas-no-room` block, `'Планів без аудиторії потрібного типу й місткості: ' + n`, action `{label: 'Аудиторії', href: '/admin/rooms/'}`;
+    - `feas-room-type-overload` warn, `'Аудиторій потрібного типу замало на всі заняття: ' + n`, action Аудиторії.
+    Items: `{id: entity.id, label, detail: issue.detail}` with short labels: overloads `name + ' (' + demand + ' занять на ' + capacity + ' слотів)'`; `no_room` `name + ' (' + audience + ' місць, найбільша ' + largest + ')'`.
+    If there are no `block`/`warn` issues at all, add one `ok` check `{id: 'feasibility', title: 'Навантаження вміщується в розклад, аудиторії є для всіх планів'}` (so the passed-check count stays the same as with `plans-without-room`).
+- Nothing else changes; `run`, `summary`, `isBlocked`, `readiness`, `stages` pick the new checks up as they are. (So generation from both pages is blocked while the server reports a `block` issue — decision 10.)
+
+#### T2 — `admin/schedule/moves.js` + `admin/schedule/schedule.js` — «Чому не розміщено»
+
+- `ScheduleMoves.why(report)` (pure): input is the `/slots/` answer; returns `{total, free, reasons:[{code, label, count}]}` where `total = report.slots.length`, `free` = slots with status `ok`, `reasons` from `report.summary` sorted by count desc, then code; `label` from `LABELS`. Missing/empty report → `{total: 0, free: 0, reasons: []}`.
+- `openLesson`: for an unplaced lesson (`!lesson.time_slot`) add, after the `<dl>`, a section `<div class="sch-why" id="drWhy"><h3 class="sch-why-title">Чому не розміщено</h3><div class="sch-why-body"></div></div>`. Body starts with `UI.state(body, 'loading', {text: 'Перевіряємо слоти…'})`, then `apiRequest('/lessons/' + id + '/slots/')`:
+  - `free > 0` → first line «Вільних слотів: {free} з {total}. Перетягніть заняття в сітку.»;
+  - `free === 0` → first line «Немає жодного вільного слоту з {total}.»;
+  - then a `<ul class="sch-why-list">` with one `<li>` per reason: `label + ': ' + count + ' з ' + total + ' слотів'`.
+  - Error → `UI.state(body, 'error', {text: 'Не вдалося перевірити слоти'})`. If the drawer was closed meanwhile (body no longer in the document), do nothing.
+- Generation result (`runGeneration` in `schedule.js`): after the logs, if `data.issues` has items, append to the log box a blank line, `'Причини:'`, then `'• ' + issue.detail` per issue.
+
+#### T3 — `admin/semesters/semester.js` — issues after generation
+
+In the generate success branch: when `data.issues` has any `block` items, the toast becomes `'… не розміщено: ' + miss + '. Причина: ' + first block issue detail` (+ `' та ще ' + (k - 1)` when there are more). Keep `console.log` of the logs. Nothing else changes.
+
+#### T4 — styles (`assets/css/pages/schedule.css`)
+
+`.sch-why{margin:0 0 20px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2)}`, `.sch-why-title{margin:0 0 6px;font-size:13.5px;font-weight:600}`, `.sch-why-list{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--muted)}`. Tokens only.
+
+#### T5 — tests (`tests/checks.test.js`, `tests/moves.test.js`)
+
+- `checks.test.js` (use the existing `checksFixture`):
+  1. no `feasibility` key → `plans-without-room` still present, no `feas-*`/`feasibility` checks;
+  2. `feasibility: {issues: []}` → no `plans-without-room`, one `ok` `feasibility` check; total count equals case 1's;
+  3. issues with two `teacher_overload` + one `no_room` + one `room_type_overload` → `feas-teacher-overload` block with 2 items and label `'К (160 занять на 72 слотів)'`, `feas-no-room` block, `feas-room-type-overload` warn; `Checks.isBlocked` true; `readiness(...).capped` behaves as for other blockers;
+  4. `feasibility: {error: Object.assign(new Error('x'), {status: 500})}` → `plans-without-room` present plus a `warn` `feasibility` check.
+  5. `Checks.data` with FakeApi: the feasibility route throwing → `data()` still resolves with `feasibility.error` set (register the other seven routes with empty lists / a semester object).
+- `moves.test.js`: `why()` sorting and counts (`summary {group_busy: 3, no_room: 10, teacher_busy: 10}`, 12 slots, 2 ok → `free 2`, reasons order `no_room, teacher_busy, group_busy`); empty input.
+
+#### T6 — docs (`docs/regression-checklist.md`, this plan)
+
+- Checklist: semester page preflight shows server feasibility blockers (e.g. «Викладачам не вистачає слотів») and «Згенерувати» stays disabled; drawer of an unplaced lesson shows «Чому не розміщено» with counts; the generation log lists reasons.
+- Status line → «Phases 1–3 implemented on `p0-fixes`».
+
+**Order and commits:** T1 (`feat(checks): server feasibility in preflight`), T2+T3+T4 (`feat(schedule): explain unplaced lessons`), T5 (`test: ...`), T6 (`docs: ...`).
+
 ## 5. Estimate
 
 2½–3½ days.
@@ -227,3 +287,4 @@ Only `tokens.css` variables; no new colours.
 |---|---|---|
 | 2026-12-06 | `86173f8` | First draft, frontend half of backend plan 0003. |
 | 2026-12-06 | `f3c5c2f` | Phase 2 executable tasks; room drawer keeps the full list (deviation from decision 8). |
+| 2026-12-06 | `2fec542` | Phase 3 executable tasks. |
