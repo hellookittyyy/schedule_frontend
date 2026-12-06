@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Phase 1 implemented on `p0-fixes` (2026-12-06); backend phase done. Phases 2–3 not started. |
+| Status | Phase 1 implemented on `p0-fixes` (2026-12-06). Phase 2 tasks written; backend phase 2 done (`cd759e2`). Phase 3 not started. |
 | Baseline | frontend `86173f8` (`main`, not pushed); branch `remove-test-checklist` (`5c9a52c`) is one commit ahead and unmerged. New branch `p0-fixes` from `main`. |
 | Lead plan | Backend [`schedule_backend/docs/plans/0003-p0-access-and-lesson-integrity.md`](../../../schedule_backend/docs/plans/0003-p0-access-and-lesson-integrity.md). Findings, decisions and the API contract live there; this plan covers only the frontend side. |
 | Scope | `assets/js/api.js`, new `assets/js/auth.js`, `assets/js/auth-boot.js` and `admin/login/`, the `<head>` of every admin page, `assets/js/shell.js`, `admin/schedule/schedule.js`, `assets/js/checks.js`, `admin/semesters/semester.js`, `tests/`, `docs/regression-checklist.md`. The public page `index.html` must behave exactly as today. |
@@ -131,6 +131,87 @@ Then `py scripts/version-assets.py` adds the hashes.
 - Tests with FakeApi: cells painted from a `/slots/` answer; stale answer ignored; constraint drop asks and resends with the flag; 409 reverts and shows reasons; room taken from the response.
 - **Done when:** dragging a lesson on the local semester 4 shows red cells where its teacher or group is busy, and a forced drop onto one is refused with the reason.
 
+### Phase 2 — executable tasks
+
+Backend phase 2 is done (`schedule_backend` `p0-fixes`, `cd759e2`):
+- `PATCH /lessons/{id}/` with `time_slot` and/or `room` → `200` full lesson (`id, is_locked, time_slot, study_plan, room, time_slot_details, study_plan_details, room_details`); the server keeps the current room if it fits, else picks one.
+- Refusals are `409 {detail, code, violations:[{code, level, detail}]}`; `detail` is all reasons joined with `; ` (so `err.message` from `apiRequest` already reads well). `code` is `lesson_conflict` (always refused), `constraint_violation` (resend with `confirm_constraints: true` to force) or `lesson_locked`.
+- `GET /lessons/{id}/slots/` → `{lesson, locked, slots:[{slot, status:'ok'|'constraint'|'conflict', room, codes:[…]}], summary:{code:n}}`, public, ~50 ms.
+- Violation codes: `teacher_busy, group_busy, stream_busy, room_busy, room_type, room_capacity, no_room, day_off, time_block, max_daily, exam_per_day, chain_order, daily_balance, slot_unavailable, slot_other_semester`.
+
+Baseline on `p0-fixes` `f3c5c2f`: `py scripts/run-tests.py` → `PASS 44/44`.
+
+**Verify command:** `py scripts/version-assets.py --check && py scripts/run-tests.py` — both exit 0, `PASS n/n` with n > 44.
+
+**Rules:** same as phase 1 (classic `'use strict'` IIFE scripts, Ukrainian UI text, colours only from `tokens.css`, no emoji, run `version-assets.py` and commit the rewritten HTML, explicit-path commits, conventional commits, **no `Co-Authored-By` or other attribution lines**, never push). `schedule.js` is not unit-testable (it runs `init` on load), so all logic goes in the new `moves.js`; `schedule.js` only wires it.
+
+**Deviation from decision 8 (recorded here):** `/slots/` reports one room per slot, not every fitting room, so the room drawer keeps listing all rooms; the server now refuses a room that does not fit and the drawer shows the reasons inline. A filtered list needs a backend route and is out of this phase.
+
+#### T1 — `admin/schedule/moves.js` (new) — `window.ScheduleMoves`
+
+IIFE, uses only `window.apiRequest` (looked up at call time, so FakeApi works) and `UI.confirmInline`. Exports:
+- `LABELS`: code → short Ukrainian text: `teacher_busy` «Викладач зайнятий», `group_busy` «Група зайнята», `stream_busy` «Потік зайнятий», `room_busy` «Аудиторія зайнята», `room_type` «Аудиторія не того типу», `room_capacity` «Аудиторія замала», `no_room` «Немає вільної аудиторії потрібного типу й місткості», `day_off` «Вихідний день», `time_block` «Заблокований час», `max_daily` «Перевищено ліміт пар на день», `exam_per_day` «Цього дня вже є екзамен», `chain_order` «Порушено порядок пар у ланцюжку», `daily_balance` «Нерівномірне навантаження», `slot_unavailable` «Слот неактивний», `slot_other_semester` «Слот іншого семестру».
+- `labels(codes)` → array of texts; unknown code → the code itself; non-array → `[]`.
+- `reasons(err)` → if `err.data.violations` is an array: each `v.detail || label(v.code)`; else `[err.message || 'Не вдалося перемістити']`.
+- `errorCode(err)` → `err.data.code` when `err.status === 409` and `err.data` is an object, else `null`.
+- `createTracker(onChange)` → `{start(lessonId), end(), status(slotId), active()}`:
+  - `start`: increments an internal token, clears the map, marks active, calls `onChange()`, then `apiRequest('/lessons/' + id + '/slots/')`. On success, **only if the token is unchanged and still active**, stores `{status, room, codes}` keyed by `String(slot)` and calls `onChange()`. On failure: `console.warn`, map stays empty (every cell stays droppable; the server still checks).
+  - `end`: increments the token, marks inactive, clears the map, calls `onChange()`.
+  - `status(slotId)` → the entry for `String(slotId)` or `null`.
+- `paint(grid, tracker)`: for every `.cell[data-slot-id]` in `grid`: remove classes `sch-warn`, `sch-no` and any `title` it set earlier (mark cells it titled with `data-move-title`; remove both). Then for each with an entry: `constraint` → add `sch-warn`, `title` = `labels(codes).join('; ')`; `conflict` → add `sch-no`, same title. `ok` → nothing. `grid` null → no-op.
+- `drop({lessonId, slotId, info, confirmEl})` → Promise resolving to the updated lesson (the PATCH response) or rejecting with an `Error` whose message is `reasons(err).join('; ')` (keep `.status`/`.data` from the original error):
+  1. `info && info.status === 'constraint'` → go straight to confirm with `labels(info.codes)`.
+  2. Otherwise `PATCH /lessons/{id}/` with `{time_slot: slotId}`. On `409` with `errorCode === 'constraint_violation'` → confirm with `reasons(err)`. Any other error → reject.
+  3. Confirm: `UI.confirmInline(confirmEl, {warning: 'Порушено обмеження: ' + reasons.join('; '), question: 'Перемістити заняття?', yes: 'Перемістити все одно', no: 'Скасувати', onYes, onNo})`. `onYes` sends `PATCH {time_slot: slotId, confirm_constraints: true}`, settles the drop promise with its result, and itself returns a promise that always resolves (so the confirm row closes either way). `onNo` → reject with `Error('Переміщення скасовано')` and `cancelled = true`.
+  4. Only one confirm at a time: if a previous drop is still waiting on its confirm, reject that one as cancelled before opening the new one.
+
+#### T2 — `assets/js/ui.js` — `confirmInline` gets `onNo`
+
+In `cancel()` (used by «Ні» and Escape), after `finish()`: `if (opts.onNo) opts.onNo();`. Update the comment above `confirmInline` if there is one. Nothing else in `ui.js` changes.
+
+#### T3 — `admin/schedule/index.html`, `admin/schedule/schedule.js`
+
+- `index.html`: after `#genConfirm` add `<div class="danger sch-gen-confirm" id="moveConfirm"></div>`; add `<script src="moves.js"></script>` before `schedule.js` (version-assets adds the hash).
+- `schedule.js`:
+  - module-level `const moveTracker = ScheduleMoves.createTracker(() => ScheduleMoves.paint($('scheduleGrid'), moveTracker));`
+  - In `init`, before `UI.dnd`: `layout.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('.ls'); if (c && !c.classList.contains('is-locked')) moveTracker.start(+c.dataset.id); });` and `layout.addEventListener('dragend', () => moveTracker.end());`
+  - `UI.dnd` options: `canDrop: (card, zone) => { if (!zone.dataset.slotId || zone.contains(card)) return true; const s = moveTracker.status(zone.dataset.slotId); return !(s && s.status === 'conflict'); }` and `onDrop: (card, zone) => dropLesson(+card.dataset.id, zone.dataset.slotId ? +zone.dataset.slotId : null)`.
+  - Replace `moveLesson` with `dropLesson(id, slotId)`: missing lesson → throw `Error('Заняття не знайдено')`; locked → throw `Error('Заняття закріплене')`; read `info = slotId ? moveTracker.status(slotId) : null` **synchronously** (before returning: `dragend` clears the tracker right after the drop); return `ScheduleMoves.drop({lessonId: id, slotId, info, confirmEl: $('moveConfirm')}).then(applyLesson, err => { if (err && err.cancelled) { renderLessons(); return; } throw err; })`. (A rejection makes `UI.dnd` put the card back and toast `err.message`, which is now the reasons.)
+  - New `applyLesson(updated)`: replace the entry with the same `id` in `lessons` by `updated`, then `renderLessons()`.
+  - Room drawer (`openLesson`): add `<div class="sch-room-err" id="drRoomErr" role="alert" hidden></div>` under the help text. Unplaced lesson (`!lesson.time_slot`) → select disabled, help «Спершу розмістіть заняття в сітці.», save disabled. On save success → `applyLesson(response)` instead of patching fields by hand. On error → `#drRoomErr` shows `ScheduleMoves.reasons(error).join('; ')`, unhidden; save re-enabled; keep no toast for 409, keep the existing toast for other errors.
+  - Lock toggle: on success use the response via `applyLesson` too (keep the optimistic flip and the rollback on error).
+
+#### T4 — `assets/css/pages/schedule.css`
+
+- `.wk .cell.sch-warn{background:color-mix(in srgb,var(--mid) 16%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mid) 55%,transparent)}`
+- `.wk .cell.sch-no{background:color-mix(in srgb,var(--high) 10%,var(--surface))}`
+- `.wk .cell.sch-no.is-conflict{box-shadow:inset 0 0 0 2px var(--high)}`
+- `.sch-room-err{margin-top:6px;font-size:12.5px;color:var(--high)}`
+Only `tokens.css` variables; no new colours.
+
+#### T5 — tests (`tests/moves.test.js` new, `tests/ui.test.js`, `tests/index.html`)
+
+- `tests/index.html`: add `<script src="/admin/schedule/moves.js"></script>` after `login.js`, and `moves.test.js` after `login.test.js`; run `version-assets.py`.
+- Every test: `FakeApi.reset(); FakeApi.install();` at start and `FakeApi.reset()` in `finally`; any DOM it appends is removed in `finally`. A failing route = handler that throws an `Error` with `.status = 409` and `.data = {detail, code, violations:[…]}`.
+- `moves.test.js`:
+  1. `labels(['teacher_busy','xyz'])` → `['Викладач зайнятий','xyz']`; `reasons` with and without `data.violations`; `errorCode` for 409 vs 400.
+  2. Tracker: `start(7)` calls `GET /lessons/7/slots/`; after it resolves `status(5).status === 'conflict'` and `onChange` was called; `status(999) === null`.
+  3. Stale answer: route with `FakeApi.defer()`; `start(7)`, `end()`, then resolve → `status(5) === null`. Also `start(7)` then `start(8)`, resolve the first one only → map stays empty.
+  4. `paint`: a detached grid with three `.cell[data-slot-id]` (ok, constraint, conflict) → classes `sch-warn` / `sch-no` and titles with labels; after `end()` + `paint` the classes and titles are gone; a cell with its own pre-existing `title` but no `data-move-title` keeps it.
+  5. `drop` on ok info → exactly one `PATCH /lessons/7/` with body `{time_slot: 5}`; resolves to the route's response object.
+  6. `drop` with `info.status === 'constraint'` → no PATCH yet, `confirmEl` has class `is-confirm` and the warning text contains «Вихідний день»; click the `.btn-danger` → one PATCH with `{time_slot: 5, confirm_constraints: true}`; resolves.
+  7. Unknown info, server answers 409 `constraint_violation` → confirm opens; click yes → second PATCH carries the flag; resolves.
+  8. 409 `lesson_conflict` → rejects, message contains the violation `detail`, confirm never opened (`confirmEl` has no `is-confirm`), one PATCH only.
+  9. Cancel: constraint info, click the `.btn-ghost` → rejects with `cancelled === true`, zero PATCH calls.
+- `ui.test.js`: `confirmInline` with `onNo`: clicking «Ні» calls it once; Escape calls it once; clicking yes does not call it.
+
+#### T6 — docs (`docs/regression-checklist.md`, this plan)
+
+- Checklist, schedule section: dragging a lesson tints cells (amber = breaks a constraint, red = impossible, tooltip lists reasons); drop on red is refused; drop on amber asks «Перемістити все одно» and moves on yes, puts the card back on «Скасувати»; a move the server refuses puts the card back and the toast names the reasons; after a move the card shows the room the server picked; the room drawer shows a refused room's reasons inline; unplaced lesson's room select is disabled.
+- Status line of this plan → «Phases 1–2 implemented on `p0-fixes`».
+
+**Order and commits:** T1+T2 (`feat(schedule): checked moves module ...`), T3+T4 (`feat(schedule): paint drag targets, confirm constraint moves ...`), T5 (`test(schedule): ...`), T6 (`docs: ...`). T5 can start once T1+T2 exist.
+
 ### Phase 3 — Feasibility and «Чому не розміщено» (½–1 day)
 
 - Decisions 9–10 in `checks.js`, `semester.js`, `schedule.js`; `checks.test.js` for the new blocking items.
@@ -145,3 +226,4 @@ Then `py scripts/version-assets.py` adds the hashes.
 | Date | Baseline | Change |
 |---|---|---|
 | 2026-12-06 | `86173f8` | First draft, frontend half of backend plan 0003. |
+| 2026-12-06 | `f3c5c2f` | Phase 2 executable tasks; room drawer keeps the full list (deviation from decision 8). |
