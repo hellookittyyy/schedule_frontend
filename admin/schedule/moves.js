@@ -208,9 +208,22 @@
     });
   }
 
+  function why(report) {
+    var slots = report && Array.isArray(report.slots) ? report.slots : [];
+    var total = slots.length, free = 0;
+    for (var i = 0; i < total; i++) if (slots[i] && slots[i].status === 'ok') free++;
+    var summary = report && report.summary && typeof report.summary === 'object' ? report.summary : {};
+    var out = Object.keys(summary).map(function (code) {
+      return { code: code, label: label(code), count: summary[code] };
+    });
+    out.sort(function (a, b) { return (b.count - a.count) || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0); });
+    return { total: total, free: free, reasons: out };
+  }
+
   window.ScheduleMoves = {
     LABELS: LABELS,
     labels: labels,
+    why: why,
     reasons: reasons,
     errorCode: errorCode,
     createTracker: createTracker,

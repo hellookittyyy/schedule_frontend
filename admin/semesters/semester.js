@@ -374,7 +374,13 @@
     return apiRequest('/generate-schedule/', 'POST', { semester_id: sem.id }).then(function (data) {
       if (data && data.success) {
         var miss = data.failed || data.unassigned || 0;
-        UI.toast('Розклад згенеровано! Створено: ' + data.created + (miss ? ', не розміщено: ' + miss : ''), { type: miss ? 'warn' : 'ok', timeout: 8000 });
+        var blocks = (data.issues || []).filter(function (i) { return i && i.severity === 'block'; });
+        var msg = 'Розклад згенеровано! Створено: ' + data.created + (miss ? ', не розміщено: ' + miss : '');
+        if (blocks.length) {
+          msg += '. Причина: ' + (blocks[0].detail || '');
+          if (blocks.length > 1) msg += ' та ще ' + (blocks.length - 1);
+        }
+        UI.toast(msg, { type: (miss || blocks.length) ? 'warn' : 'ok', timeout: 8000 });
         console.log('Generation Logs:', data.logs);
       } else {
         UI.toast('Генерацію не виконано: ' + ((data && data.error) || 'невідома помилка'), { type: 'err', timeout: 8000 });

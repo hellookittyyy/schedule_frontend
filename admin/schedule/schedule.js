@@ -384,6 +384,7 @@ function openLesson(id) {
         row(sp.group ? 'Група' : 'Потік', esc(sp.group || sp.stream)) +
         row('Час', esc(when)) +
         '</dl>' +
+        (unplaced ? '<div class="sch-why" id="drWhy"><h3 class="sch-why-title">Чому не розміщено</h3><div class="sch-why-body"></div></div>' : '') +
         '<div class="field">' +
         '<label for="drRoom">Аудиторія</label>' +
         `<select id="drRoom" class="select"${locked || unplaced ? ' disabled' : ''}><option value="">Не призначено</option>${roomOptions}</select>` +
@@ -398,6 +399,31 @@ function openLesson(id) {
 
     const d = UI.drawer({ title: 'Деталі заняття', body: body, foot: foot });
     foot.querySelector('[data-act="cancel"]').addEventListener('click', d.close);
+
+    if (unplaced) {
+        const whyBody = d.el.querySelector('.sch-why-body');
+        if (whyBody) {
+            UI.state(whyBody, 'loading', { text: 'Перевіряємо слоти…' });
+            apiRequest(`/lessons/${lesson.id}/slots/`).then(report => {
+                if (!document.contains(whyBody)) return;
+                const w = ScheduleMoves.why(report);
+                const line = w.free > 0
+                    ? `Вільних слотів: ${w.free} з ${w.total}. Перетягніть заняття в сітку.`
+                    : `Немає жодного вільного слоту з ${w.total}.`;
+                let html = `<p>${esc(line)}</p>`;
+                if (w.reasons.length) {
+                    html += '<ul class="sch-why-list">' + w.reasons.map(r =>
+                        `<li>${esc(r.label + ': ' + r.count + ' з ' + w.total + ' слотів')}</li>`
+                    ).join('') + '</ul>';
+                }
+                whyBody.innerHTML = html;
+            }, () => {
+                if (!document.contains(whyBody)) return;
+                UI.state(whyBody, 'error', { text: 'Не вдалося перевірити слоти' });
+            });
+        }
+    }
+
     const save = foot.querySelector('[data-act="save"]');
     save.addEventListener('click', async () => {
         const v = d.el.querySelector('#drRoom').value;
@@ -480,6 +506,9 @@ async function runGeneration(semId) {
         const data = await apiRequest('/generate-schedule/', 'POST', { semester_id: semId });
         if (!data.success) throw new Error(data.error || 'Невідома помилка');
         logBox.textContent = data.logs ? data.logs.join('\n') : 'Готово';
+        if (Array.isArray(data.issues) && data.issues.length) {
+            logBox.textContent += '\n\nПричини:\n' + data.issues.map(i => '• ' + i.detail).join('\n');
+        }
         Checks.invalidate(semId);
         await new Promise(r => setTimeout(r, 1000));
         loader.classList.remove('is-open');
