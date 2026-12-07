@@ -30,7 +30,8 @@ def pages():
 
 
 def file_hash(path: Path) -> str:
-    return hashlib.md5(path.read_bytes()).hexdigest()[:8]
+    # Hash LF-normalised bytes so a CRLF checkout (Windows, core.autocrlf) and an LF one agree.
+    return hashlib.md5(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:8]
 
 
 def resolve(page: Path, url: str) -> Path:
