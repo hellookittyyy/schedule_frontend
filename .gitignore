@@ -12,3 +12,8 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local only: Claude instructions, glossary, plans and working docs
+CLAUDE.md
+GLOSSARY.md
+docs/
