@@ -14,8 +14,8 @@
 - `assets/js/theme-boot.js` — `Theme.get/set/toggle`; тема в `localStorage` під ключем `theme`, застосовується до першого малювання (у `<head>`).
 
 ## Референс
-- `design/final/mosaic.html` — еталонний макет.
-- `design/system.html` — жива сторінка системи (компоненти зі справжніх CSS).
+- `design/final/mosaic.html` — еталонний макет (лише локально, не в git).
+- `design/system.html` — жива сторінка системи (лише локально, не в git).
 
 ## Правила (план §4)
 1. Лише класичні `<script>` (без ES-модулів, без збірки).

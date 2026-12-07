@@ -29,7 +29,7 @@ py scripts/version-assets.py
 - `admin/<section>/`: admin pages, one folder per section (`index.html` + `<section>.js`).
 - `assets/css/`: `tokens.css` (colours, spacing, themes), `base.css`, `components.css`, `shell.css` (`sh-` prefix), `pages/*.css`.
 - `assets/js/`: shared modules `api.js`, `ui.js`, `shell.js`, `icons.js`, `master-detail.js`, `checks.js`, `theme-boot.js`.
-- `design/`: mockups and design explorations (reference only, not app code). The approved design is `design/final/mosaic.html`.
+- `design/`: mockups and design explorations, kept **locally only** (git-ignored, not on GitHub or prod). The approved design is `design/final/mosaic.html`.
 - `docs/design-system.md`: the source of truth for the UI (Mosaic). Read it before UI work.
 
 ## UI rules (Mosaic, short version)
@@ -47,9 +47,13 @@ Automated tests run with `py scripts/run-tests.py` (headless Chrome, browser pag
 
 ## Git and deploy
 
-- **A push to `main` deploys to production** (`.github/workflows/deploy.yml`: SSH, `git reset --hard`). The whole repo is served, including `design/` and `docs/`. Never push to `main` without the user's explicit go-ahead.
+- **A push to `main` deploys to production** (`.github/workflows/deploy.yml`: SSH, `git reset --hard`). The whole repo is served, including `docs/`. Never push to `main` without the user's explicit go-ahead.
 - Commit style: conventional commits (`feat: ...`, `fix(scope): ...`, `docs(plan): ...`).
 
 ## Plans
 
 Plans live in `docs/plans/NNNN-short-name.md` (numbered per repo). Each one has a header table (Status, Baseline, Scope). Keep the Status line current. Backend work that a frontend plan needs goes in a backend plan (`../schedule_backend/docs/plans/`) that links back here.
+
+## What goes into git
+
+Only the app, its tests and scripts, and project docs (`docs/`, `README.md`, `GLOSSARY.md`, `CLAUDE.md`). Tool configs (`.claude/`), design mockups (`design/`), caches and personal checklists stay local; `.gitignore` covers them. Before committing, check `git status` for files that don't belong.
