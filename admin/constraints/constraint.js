@@ -191,6 +191,18 @@
     if (w.type === 'sequential_lessons' && !(w.cfg.value && w.cfg.value.leader_plan_id && w.cfg.value.follower_plan_id)) return 'Оберіть обидва навчальні плани';
     return '';
   }
+  // Moving a chain to another semester drops its plans: they belong to the old semester.
+  function changeSemester(w, id) {
+    w.semester = Number(id);
+    if (w.type === 'sequential_lessons' && w.cfg && w.cfg.value) {
+      w.cfg.value.leader_plan_id = null;
+      w.cfg.value.follower_plan_id = null;
+      delete w.cfg.value._snapshot_leader;
+      delete w.cfg.value._snapshot_follower;
+    }
+  }
+  window.ConstraintRules = { changeSemester: changeSemester };
+
   function payloadOf(w) {
     return {
       semester: Number(w.semester),
@@ -267,8 +279,20 @@
     });
     var sem = el.querySelector('#cn-sem');
     if (sem) sem.addEventListener('change', function () {
-      w.semester = Number(sem.value);
-      commit(ctx).then(function (ok) {
+      changeSemester(w, sem.value);
+      var chain = w.type === 'sequential_lessons';
+      if (chain) { paintHead(ctx); paintEditor(ctx); }
+      // commit() refuses a chain with no plans, but an unfinished chain is a valid record:
+      // save the semester change directly instead.
+      var save;
+      if (chain) {
+        var v = w.cfg.value || {};
+        Object.keys(v).forEach(function (k) { if (v[k] === undefined) delete v[k]; });
+        save = ctx.save(clone(payloadOf(w))).then(function () { return true; }, function () { return false; });
+      } else {
+        save = commit(ctx);
+      }
+      save.then(function (ok) {
         if (ok && String(w.semester) !== String(semId)) switchSemester(String(w.semester), true);
       });
     });
@@ -621,6 +645,8 @@
     }).join('');
     semSelect.hidden = false;
   }
+  // tests/index.html loads this file without the page markup: only ConstraintRules is needed there.
+  if (!document.getElementById('constraints')) return;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildSemSelect);
   else buildSemSelect();
 

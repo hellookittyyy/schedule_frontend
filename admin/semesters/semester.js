@@ -413,30 +413,29 @@
       '<div class="form-grid"><div class="field"><label for="fStart">Дата початку <span class="req">*</span></label>' +
       '<input type="date" class="input" id="fStart" required value="' + esc(sem ? sem.start_date : '') + '"></div>' +
       '<div class="field"><label for="fEnd">Дата завершення <span class="req">*</span></label>' +
-      '<input type="date" class="input" id="fEnd" required value="' + esc(sem ? sem.end_date : '') + '"></div></div>' +
+      '<input type="date" class="input" id="fEnd" required value="' + esc(sem ? sem.end_date : '') + '">' +
+      '<span class="help field-err" data-err-for="end_date" hidden></span></div></div>' +
       '<label class="check-row"><input type="checkbox" id="fGen"> Згенерувати часові слоти</label>' +
       (sem ? '<p class="muted sm" style="margin-top:-8px">Без цієї позначки слоти синхронізуються з уже збереженими налаштуваннями.</p>' : '') +
       '<div class="cfg-block" id="fCfg" hidden>' +
+      '<span class="help field-err" data-err-for="generation_config" hidden></span>' +
       '<div class="field"><span class="label">Вихідні дні</span><div class="days" role="group" aria-label="Вихідні дні">' +
       DAYS.map(function (d) {
         var on = weekends.indexOf(d[0]) !== -1;
         return '<button type="button" class="' + (on ? 'is-on' : '') + '" aria-pressed="' + on + '" data-day="' + d[0] + '">' + d[1] + '</button>';
-      }).join('') + '</div></div>' +
+      }).join('') + '</div>' +
+      '<span class="help field-err" data-err-for="weekends" hidden></span></div>' +
       '<div class="field"><span class="label">Розклад дзвінків</span><div class="time-rows" id="fTimes">' +
       times.map(function (t) { return timeRow(t[0], t[1]); }).join('') + '</div>' +
-      '<div><button type="button" class="btn btn-sm btn-ghost" data-add-time>' + ic('plus', 14) + 'Додати пару</button></div></div>' +
-      '<div class="field"><label for="fExcl">Виключити дати (свята)</label><textarea class="textarea" id="fExcl" placeholder="2025-12-25">' +
-      esc((c.dates_excluded || []).join('\n')) + '</textarea><span class="help">Кожна дата з нового рядка (РРРР-ММ-ДД)</span></div>' +
-      '<div class="field"><label for="fIncl">Включити дати (відпрацювання)</label><textarea class="textarea" id="fIncl" placeholder="2025-12-28">' +
-      esc((c.dates_included || []).join('\n')) + '</textarea><span class="help">Кожна дата з нового рядка (РРРР-ММ-ДД)</span></div>' +
+      '<div><button type="button" class="btn btn-sm btn-ghost" data-add-time>' + ic('plus', 14) + 'Додати пару</button></div>' +
+      '<span class="help field-err" data-err-for="time_schedule" hidden></span></div>' +
+      SemConfig.html(c, { start: (sem && sem.start_date) || '', end: (sem && sem.end_date) || '' }) +
       '</div></form>';
   }
 
   function numberTimes(form) {
     Array.prototype.forEach.call(form.querySelectorAll('.time-row .n'), function (n, i) { n.textContent = (i + 1) + '.'; });
   }
-
-  function lines(v) { return v.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
 
   function collect(form) {
     var data = {
@@ -445,15 +444,16 @@
       end_date: form.querySelector('#fEnd').value
     };
     if (form.querySelector('#fGen').checked) {
+      var cal = SemConfig.read(form.querySelector('#fCfg'));
       data.generation_config = {
         weekends: Array.prototype.map.call(form.querySelectorAll('[data-day].is-on'), function (b) { return b.getAttribute('data-day'); }),
         time_schedule: Array.prototype.map.call(form.querySelectorAll('.time-row'), function (r) {
           return [r.querySelector('.slot-start').value, r.querySelector('.slot-end').value];
         }),
-        dates_excluded: lines(form.querySelector('#fExcl').value),
-        dates_included: lines(form.querySelector('#fIncl').value),
-        day_time_excluded: {},
-        date_time_excluded: {}
+        dates_excluded: cal.dates_excluded,
+        dates_included: cal.dates_included,
+        day_time_excluded: cal.day_time_excluded,
+        date_time_excluded: cal.date_time_excluded
       };
     }
     return data;
@@ -487,19 +487,34 @@
     var form = dr.el.querySelector('#semForm');
     var cfg = form.querySelector('#fCfg');
     numberTimes(form);
+    SemConfig.setPeriods(cfg, form.querySelectorAll('.time-row').length);
+    SemConfig.bind(cfg, function () { return form.querySelectorAll('.time-row').length; });
 
     form.querySelector('#fGen').addEventListener('change', function (e) { cfg.hidden = !e.target.checked; });
+    ['#fStart', '#fEnd'].forEach(function (s) {
+      form.querySelector(s).addEventListener('change', function () {
+        SemConfig.setRange(cfg, form.querySelector('#fStart').value, form.querySelector('#fEnd').value);
+      });
+    });
     form.addEventListener('click', function (e) {
       var day = e.target.closest('[data-day]');
       if (day) { var on = day.classList.toggle('is-on'); day.setAttribute('aria-pressed', String(on)); return; }
       if (e.target.closest('[data-add-time]')) {
         form.querySelector('#fTimes').insertAdjacentHTML('beforeend', timeRow('', ''));
         numberTimes(form);
+        SemConfig.setPeriods(cfg, form.querySelectorAll('.time-row').length);
         form.querySelector('#fTimes .time-row:last-child .slot-start').focus();
         return;
       }
       var rm = e.target.closest('[data-rm-time]');
-      if (rm) { rm.closest('.time-row').remove(); numberTimes(form); }
+      if (rm) {
+        var row = rm.closest('.time-row');
+        var idx = Array.prototype.indexOf.call(form.querySelectorAll('.time-row'), row);
+        row.remove();
+        numberTimes(form);
+        SemConfig.dropPeriod(cfg, idx + 1);
+        SemConfig.setPeriods(cfg, form.querySelectorAll('.time-row').length);
+      }
     });
     dr.el.querySelector('[data-cancel]').addEventListener('click', dr.close);
 
@@ -531,6 +546,21 @@
         });
       }, function (err) {
         saveBtn.disabled = false; saveBtn.textContent = 'Зберегти';
+        if (err.status === 400 && err.data && err.data.code === 'invalid_calendar') {
+          var errors = err.data.errors || [];
+          var cfgFailed = errors.some(function (x) {
+            return /^(generation_config|time_schedule|weekends|dates_excluded|dates_included|day_time_excluded|date_time_excluded)(\[|\.|$)/.test(String(x && x.field || ''));
+          });
+          if (cfgFailed) {
+            form.querySelector('#fGen').checked = true;
+            cfg.hidden = false;
+          }
+          var unmatched = SemConfig.showErrors(form, errors);
+          var msg = err.data.detail || 'Помилка збереження';
+          unmatched.forEach(function (u) { if (u.detail) msg += '; ' + u.detail; });
+          UI.toast(msg, { type: 'err', timeout: 8000 });
+          return;
+        }
         if (sem && err.status === 409 && !data.confirm_schedule_deletion) {
           setTimeout(function () { askScheduleDeletion(data); }, 0);
           return;
@@ -545,6 +575,7 @@
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      SemConfig.clearErrors(form);
       if (saveBtn.disabled) return;
       var data = collect(form);
       if (!validate(form, data)) return;

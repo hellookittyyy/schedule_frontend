@@ -10,6 +10,20 @@
     'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'];
   var DAY_UK = { Monday: 'Понеділок', Tuesday: 'Вівторок', Wednesday: 'Середа', Thursday: 'Четвер',
     Friday: "П'ятниця", Saturday: 'Субота', Sunday: 'Неділя' };
+  var DAY_SHORT = { Monday: 'Пн', Tuesday: 'Вт', Wednesday: 'Ср', Thursday: 'Чт',
+    Friday: 'Пт', Saturday: 'Сб', Sunday: 'Нд' };
+  var WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  function dayKind(config, isoDate) {
+    config = config || {};
+    var included = config.dates_included || [];
+    if (included.indexOf(isoDate) !== -1) return 'extra';
+    var excluded = config.dates_excluded || [];
+    if (excluded.indexOf(isoDate) !== -1) return 'off';
+    var weekday = WEEK[new Date(isoDate + 'T00:00:00').getDay()];
+    if ((config.weekends || []).indexOf(weekday) !== -1) return 'off';
+    return 'work';
+  }
 
   function iso(d) {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -34,7 +48,8 @@
       '<span class="cal-month" data-month-label></span>' +
       '<button type="button" class="icon-btn sm" data-month="1" aria-label="Наступний місяць">' + ic('chevron-right') + '</button></div></div>' +
       '<div data-cal></div>' +
-      '<div class="cal-legend"><span><i class="has"></i>є пари</span><span><i class="we"></i>субота, неділя</span></div></div>';
+      '<div class="cal-legend"><span><i class="has"></i>є пари</span><span><i class="we"></i>вихідні та свята</span>' +
+      '<span><i class="ex"></i>додатковий робочий день</span></div></div>';
 
     var statsEl = host.querySelector('[data-stats]');
     var calEl = host.querySelector('[data-cal]');
@@ -70,8 +85,12 @@
         statsEl.innerHTML = '<div class="hint warn">' + ic('alert') + '<span><b>Слотів ще немає.</b> Відредагуйте семестр і увімкніть «Згенерувати часові слоти».</span></div>';
         return;
       }
+      var available = st.slots.filter(function (s) { return s.is_available !== false; }).length;
+      var blocked = total - available;
       statsEl.innerHTML = '<div class="sem-stats">' +
-        stat(days, 'робочих днів') + stat(total, 'усього слотів') + stat((total / days).toFixed(1), 'пар на день у середньому') + '</div>';
+        stat(days, 'робочих днів') + stat(available, 'доступних слотів') +
+        (blocked > 0 ? stat(blocked, 'заблоковано') : '') +
+        stat((available / days).toFixed(1), 'пар на день у середньому') + '</div>';
     }
     function stat(v, label) { return '<div class="sem-stat"><b>' + esc(v) + '</b><span>' + esc(label) + '</span></div>'; }
 
@@ -85,10 +104,12 @@
       }).join('');
       for (var i = 0; i < lead; i++) html += '<div class="cal-gap"></div>';
       for (var d = 1; d <= days; d++) {
-        var date = new Date(y, mo, d), ds = iso(date), dow = date.getDay();
+        var date = new Date(y, mo, d), ds = iso(date);
         var n = (st.byDate[ds] || []).length;
-        var cls = 'cal-day' + (dow === 0 || dow === 6 ? ' is-weekend' : '') + (n ? ' has-slots' : '') +
-          (ds < semester.start_date || ds > semester.end_date ? ' is-out' : '') + (ds === today ? ' is-today' : '');
+        var kind = dayKind(semester.configuration || {}, ds);
+        var cls = 'cal-day' + (kind === 'off' ? ' is-weekend' : '') + (kind === 'extra' ? ' is-extra' : '') +
+          (n ? ' has-slots' : '') + (ds < semester.start_date || ds > semester.end_date ? ' is-out' : '') +
+          (ds === today ? ' is-today' : '');
         html += '<button type="button" class="' + cls + '" data-date="' + ds + '" aria-label="' + esc(fmtDate(ds)) + ', пар: ' + n + '">' +
           '<span class="cal-n">' + d + '</span><span class="cal-c">' + (n ? n + (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? ' пари' : n % 10 === 1 && n % 100 !== 11 ? ' пара' : ' пар') : 'немає пар') + '</span></button>';
       }
@@ -99,8 +120,10 @@
       var list = st.byDate[ds] || [];
       var html = '<div class="section-title">Пари на цей день</div>';
       html += list.length ? '<div data-slot-list>' + list.map(function (s) {
-        return '<div class="slot-row danger" data-slot="' + s.id + '"><span class="t">' + esc(s.start_time.substring(0, 5)) + ' – ' +
+        var blocked = s.is_available === false;
+        return '<div class="slot-row danger' + (blocked ? ' is-blocked' : '') + '" data-slot="' + s.id + '"><span class="t">' + esc(s.start_time.substring(0, 5)) + ' – ' +
           esc(s.end_time.substring(0, 5)) + '</span>' + (s.period_number ? '<span class="muted sm">' + esc(s.period_number) + ' пара</span>' : '') +
+          (blocked ? '<span class="sm">Заблоковано</span>' : '') +
           '<span class="sp"></span><button type="button" class="btn btn-sm btn-danger-ghost" data-confirm data-del-slot="' + s.id + '">' +
           ic('trash', 14) + 'Видалити</button></div>';
       }).join('') + '</div>' : '<p class="muted">На цей день немає пар</p>';
@@ -164,12 +187,34 @@
     if (c.time_schedule && c.time_schedule.length) rows.push(['Розклад дзвінків', c.time_schedule.map(function (t, i) {
       return '<span class="badge num">' + (i + 1) + '. ' + esc(t[0]) + ' – ' + esc(t[1]) + '</span>';
     }).join('')]);
-    if (c.dates_excluded && c.dates_excluded.length) rows.push(['Виключені дати', c.dates_excluded.map(function (d) {
+    if (c.dates_excluded && c.dates_excluded.length) rows.push(['Святкові дні', c.dates_excluded.map(function (d) {
       return '<span class="badge">' + esc(fmtDate(d)) + '</span>';
     }).join('')]);
-    if (c.dates_included && c.dates_included.length) rows.push(['Додаткові робочі дати', c.dates_included.map(function (d) {
+    if (c.dates_included && c.dates_included.length) rows.push(['Додаткові робочі дні', c.dates_included.map(function (d) {
       return '<span class="badge">' + esc(fmtDate(d)) + '</span>';
     }).join('')]);
+
+    var weekly = [];
+    if (c.day_time_excluded) {
+      ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].forEach(function (wd) {
+        var periods = c.day_time_excluded[wd];
+        if (periods && periods.length) {
+          weekly.push(DAY_SHORT[wd] + ': ' + periods.slice().sort(function (a, b) { return a - b; }).join(', '));
+        }
+      });
+    }
+    if (weekly.length) rows.push(['Заблоковані пари щотижня', esc(weekly.join(' · '))]);
+
+    if (c.date_time_excluded) {
+      var dated = Object.keys(c.date_time_excluded).filter(function (d) {
+        return c.date_time_excluded[d] && c.date_time_excluded[d].length;
+      }).sort().map(function (d) {
+        var date = fmtDate(d).replace(/\s*р\.$/, '');
+        return date + ': ' + c.date_time_excluded[d].slice().sort(function (a, b) { return a - b; }).join(', ');
+      });
+      if (dated.length) rows.push(['Заблоковані пари на дату', esc(dated.join(' · '))]);
+    }
+
     var body = rows.length ? '<dl>' + rows.map(function (r) {
       return '<div class="cfg-row"><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>';
     }).join('') + '</dl>' : '<p class="muted">Налаштування генерації не задано</p>';
@@ -178,5 +223,5 @@
 
   function errText(err) { return UI.errorText(err, 'невідома помилка'); }
 
-  window.SemCalendar = { mount: mount, errText: errText, fmtDate: fmtDate, DAY_UK: DAY_UK };
+  window.SemCalendar = { mount: mount, errText: errText, fmtDate: fmtDate, DAY_UK: DAY_UK, dayKind: dayKind };
 })();
