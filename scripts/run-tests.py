@@ -112,6 +112,9 @@ def main() -> int:
             "--dump-dom",
             url,
         ]
+        if os.environ.get("CI"):
+            # GitHub's Ubuntu runners block Chrome's sandbox (AppArmor userns restriction).
+            cmd.insert(1, "--no-sandbox")
         try:
             out = subprocess.run(cmd, capture_output=True, timeout=90).stdout
         except subprocess.TimeoutExpired:
