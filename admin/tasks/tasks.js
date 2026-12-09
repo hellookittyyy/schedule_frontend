@@ -249,12 +249,14 @@
   });
 
   /* ---------- now in the building ---------- */
-  function lessonType(name) {
+  function lessonType(name, isExam) {
     var n = String(name || '').toLowerCase();
+    if (isExam === true) return 'exam';
     if (n.indexOf('лек') === 0) return 'lec';
     if (n.indexOf('лаб') === 0) return 'lab';
     if (n.indexOf('практ') === 0 || n.indexOf('сем') === 0) return 'pr';
-    if (n.indexOf('екз') === 0 || n.indexOf('іспит') === 0 || n.indexOf('залік') === 0) return 'exam';
+    if (isExam !== false && (n.indexOf('екз') === 0 || n.indexOf('іспит') === 0)) return 'exam';
+    if (n.indexOf('залік') === 0) return 'exam';
     return '';
   }
 
@@ -284,7 +286,7 @@
       '<span class="muted sm">' + (s0.period_number ? s0.period_number + ' пара · ' : '') + hm(s0.start_time) + '–' + hm(s0.end_time) + '</span></div>' +
       cur.map(function (l) {
         var p = l.study_plan_details || {};
-        var type = lessonType(p.class_type);
+        var type = lessonType(p.class_type, p.is_exam);
         return '<div class="now-row"><span class="room">' + esc((l.room_details || {}).title || '—') + '</span>' +
           '<span class="grow"><div class="t ellipsis">' + esc(p.subject || '') + '</div><div class="muted sm ellipsis">' + esc(p.group || p.stream || '') + '</div></span>' +
           (p.class_type ? '<span class="badge' + (type ? ' badge-' + type : '') + '">' + esc(p.class_type) + '</span>' : '<span></span>') + '</div>';
