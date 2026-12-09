@@ -14,6 +14,7 @@
 
   var st = { semesters: [], sem: null, view: 'overview', checks: null, data: null, lessons: null,
     constraints: null, calendar: null, token: 0, run: null };
+  var genSeq = 0;
 
   /* ---------- routing ---------- */
   function params() { return new URLSearchParams(location.search); }
@@ -63,7 +64,7 @@
 
   /* ---------- semester list ---------- */
   function renderList() {
-    st.sem = null; st.checks = null; st.token++;
+    st.sem = null; st.checks = null; st.token++; st.run = null; genSeq++;
     document.title = 'Семестри — Адмін панель';
     Shell.setTitle('Семестри');
     Shell.setCrumbs(st.semesters.some(function (s) { return s.is_current; })
@@ -125,7 +126,7 @@
     var same = st.sem && st.sem.id === sem.id;
     st.sem = sem; st.view = view;
     var token = ++st.token;
-    if (!same) { st.checks = st.data = st.lessons = st.constraints = null; st.run = null; }
+    if (!same) { st.checks = st.data = st.lessons = st.constraints = null; st.run = null; genSeq++; }
 
     document.title = (sem.name || 'Семестр') + ' — Адмін панель';
     Shell.setTitle(sem.name || 'Без назви');
@@ -146,19 +147,20 @@
       paintGenerate();
     } else {
       var joinSemId = sem.id;
+      var join = ++genSeq;
       Generation.active(sem.id).then(function (run) {
-        if (!run || st.run || !st.sem || st.sem.id !== joinSemId) return;
+        if (join !== genSeq || !run || st.run || !st.sem || st.sem.id !== joinSemId) return;
         st.run = run;
         paintGenerate();
         Generation.follow(run.id, { onProgress: function (r) {
-          if (!st.sem || st.sem.id !== joinSemId) return;
+          if (join !== genSeq || !st.sem || st.sem.id !== joinSemId) return;
           st.run = r;
           paintGenerate();
         } }).then(function (r) {
-          if (!st.sem || st.sem.id !== joinSemId) return;
+          if (join !== genSeq || !st.sem || st.sem.id !== joinSemId) return;
           return finishRun(r);
         }, function (err) {
-          if (!st.sem || st.sem.id !== joinSemId) return;
+          if (join !== genSeq || !st.sem || st.sem.id !== joinSemId) return;
           failRun(err);
         });
       }, function () {});
@@ -393,9 +395,9 @@
         (L.locked ? ' Заблоковані заняття (' + L.locked + ') залишаться.' : '')
       : 'Розклад цього семестру буде складено з навчальних планів. Генерація може тривати кілька хвилин.';
     var host = document.getElementById('genConfirm');
-    var options = Generation.mountOptions(host).get();
+    var opts = Generation.mountOptions(host);
     UI.confirmInline(host, { warning: warning, question: 'Згенерувати розклад для «' + st.sem.name + '»?',
-      yes: 'Так, згенерувати', no: 'Скасувати', onYes: function () { runGenerate(options); } });
+      yes: 'Так, згенерувати', no: 'Скасувати', onYes: function () { runGenerate(opts.get()); } });
     host.scrollIntoView({ block: 'nearest' });
   }
 
@@ -427,28 +429,29 @@
 
   function runGenerate(opts) {
     if (st.run || !st.sem) return;
+    var join = ++genSeq;
     var semId = st.sem.id;
     st.run = { status: 'running', progress: 0, stage: 'snapshot' };
     paintGenerate();
     UI.toast('Генерація розпочата, зачекайте…', { timeout: 6000 });
     var onProgress = function (run) {
-      if (!st.sem || st.sem.id !== semId) return;
+      if (join !== genSeq || !st.sem || st.sem.id !== semId) return;
       st.run = run;
       paintGenerate();
     };
     return Generation.start(semId, {
       mode: opts.mode, timeBudget: opts.timeBudget, onProgress: onProgress,
       onAttach: function (run) {
-        if (!st.sem || st.sem.id !== semId) return;
+        if (join !== genSeq || !st.sem || st.sem.id !== semId) return;
         st.run = run;
         paintGenerate();
         UI.toast('Генерація вже триває — показуємо її хід', { timeout: 6000 });
       }
     }).then(function (run) {
-      if (!st.sem || st.sem.id !== semId) return;
+      if (join !== genSeq || !st.sem || st.sem.id !== semId) return;
       return finishRun(run);
     }, function (err) {
-      if (!st.sem || st.sem.id !== semId) return;
+      if (join !== genSeq || !st.sem || st.sem.id !== semId) return;
       failRun(err);
     });
   }

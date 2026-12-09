@@ -519,13 +519,13 @@ async function askGenerate() {
           (sem ? ' семестру «' + sem.name + '»' : '') + ', і розклад буде складено заново.' +
           (locked ? ' Заблоковані заняття (' + locked + ') залишаться.' : '')
         : 'Розклад семестру' + (sem ? ' «' + sem.name + '»' : '') + ' буде складено з навчальних планів.';
-    const options = Generation.mountOptions($('genConfirm')).get();
+    const opts = Generation.mountOptions($('genConfirm'));
     UI.confirmInline($('genConfirm'), {
         warning: warning,
         question: 'Запустити генерацію?',
         yes: 'Згенерувати',
         no: 'Скасувати',
-        onYes: () => { runGeneration(semId, options); }
+        onYes: () => { runGeneration(semId, opts.get()); }
     });
 }
 
