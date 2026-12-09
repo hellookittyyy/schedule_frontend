@@ -33,15 +33,11 @@
   var weekStart = mondayOf(new Date());
   var req = 0;
 
-  function paintBar() {
-    var bar = document.getElementById('me-bar');
-    if (!bar) return;
-    var cur = iso(weekStart) === iso(mondayOf(new Date()));
-    bar.innerHTML =
-      '<button type="button" class="icon-btn sm" data-week="prev" aria-label="Попередній тиждень">' + ic('chevL', 16) + '</button>' +
-      '<span class="me-range">' + dm(weekStart) + ' – ' + dm(addDays(weekStart, 6)) + '</span>' +
-      '<button type="button" class="btn btn-sm" data-week="today"' + (cur ? ' disabled' : '') + '>Сьогодні</button>' +
-      '<button type="button" class="icon-btn sm" data-week="next" aria-label="Наступний тиждень">' + ic('chevR', 16) + '</button>';
+  function syncBar() {
+    var range = root.querySelector('#me-bar .me-range');
+    var today = root.querySelector('#me-bar [data-week="today"]');
+    if (range) range.textContent = dm(weekStart) + ' – ' + dm(addDays(weekStart, 6));
+    if (today) today.disabled = iso(weekStart) === iso(mondayOf(new Date()));
   }
 
   function row(l) {
@@ -128,7 +124,12 @@
       '<a class="btn btn-sm" href="/?t=' + encodeURIComponent(String(id)) + '">Публічна сторінка</a>' +
     '</div>' +
     '<section class="section" id="me-week">' +
-      '<div class="me-bar" id="me-bar"></div>' +
+      '<div class="me-bar" id="me-bar">' +
+        '<button type="button" class="icon-btn sm" data-week="prev" aria-label="Попередній тиждень">' + ic('chevL', 16) + '</button>' +
+        '<span class="me-range" aria-live="polite"></span>' +
+        '<button type="button" class="btn btn-sm" data-week="today">Сьогодні</button>' +
+        '<button type="button" class="icon-btn sm" data-week="next" aria-label="Наступний тиждень">' + ic('chevR', 16) + '</button>' +
+      '</div>' +
       '<div class="card" id="me-list"></div>' +
     '</section>';
 
@@ -139,10 +140,10 @@
     if (k === 'prev') weekStart = addDays(weekStart, -7);
     else if (k === 'next') weekStart = addDays(weekStart, 7);
     else weekStart = mondayOf(new Date());
-    paintBar();
+    syncBar();
     load();
   });
 
-  paintBar();
+  syncBar();
   load();
 })();
