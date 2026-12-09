@@ -40,15 +40,18 @@
   /* ---------- detail ---------- */
   // Sections that exist only for a saved teacher (MasterDetail re-renders the detail after a Draft is created).
   function savedHtml() {
-    if (!semesters.length) return '';
-    var semOptions = semesters.map(function (s) {
-      return '<option value="' + esc(s.id) + '"' + (String(s.id) === String(semId) ? ' selected' : '') + '>' + esc(s.name) + '</option>';
-    }).join('');
-    return '<div class="section"><div class="section-title">Доступність <span class="muted sm">клік по клітинці — недоступна пара, по дню — вихідний</span>' +
-        '<select class="select sm" id="t-sem" aria-label="Семестр">' + semOptions + '</select></div>' +
-        '<div id="t-avail"></div></div>' +
-      '<div class="section"><div class="section-title">Веде в групах <span class="muted sm" id="t-groups-sem"></span></div>' +
-        '<div id="t-groups"></div></div>';
+    var h = '';
+    if (semesters.length) {
+      var semOptions = semesters.map(function (s) {
+        return '<option value="' + esc(s.id) + '"' + (String(s.id) === String(semId) ? ' selected' : '') + '>' + esc(s.name) + '</option>';
+      }).join('');
+      h = '<div class="section"><div class="section-title">Доступність <span class="muted sm">клік по клітинці — недоступна пара, по дню — вихідний</span>' +
+          '<select class="select sm" id="t-sem" aria-label="Семестр">' + semOptions + '</select></div>' +
+          '<div id="t-avail"></div></div>' +
+        '<div class="section"><div class="section-title">Веде в групах <span class="muted sm" id="t-groups-sem"></span></div>' +
+          '<div id="t-groups"></div></div>';
+    }
+    return h + '<div class="section"><div class="section-title">Обліковий запис</div><div id="t-account"></div></div>';
   }
 
   function renderDetail(t, ctx) {
@@ -97,6 +100,122 @@
       });
       loadSemesterParts(t, ctx);
     }
+    mountAccount(el, t, ctx);
+  }
+
+  /* ---------- sign-in account ---------- */
+  function mountAccount(el, t, ctx) {
+    var box = el.querySelector('#t-account');
+    if (!box) return;
+
+    function paint(username) {
+      if (!ctx.alive()) return;
+      if (username) {
+        box.innerHTML = '<div>Логін: <b>' + esc(username) + '</b></div>' +
+          '<div class="danger" id="t-acc-danger" style="margin-top:12px">' +
+            '<button type="button" class="btn btn-sm btn-danger-ghost" data-confirm>Видалити обліковий запис</button>' +
+          '</div>';
+        var danger = box.querySelector('#t-acc-danger');
+        danger.addEventListener('click', function (e) {
+          if (!e.target.closest('[data-confirm]')) return;
+          UI.confirmInline(danger, {
+            question: 'Видалити обліковий запис?',
+            warning: 'Викладач більше не зможе увійти.',
+            yes: 'Видалити',
+            no: 'Скасувати',
+            onYes: function () {
+              return apiRequest('/teachers/' + t.id + '/account/', 'DELETE').then(function () {
+                t.account_username = null;
+                md.refresh(t);
+                paint(null);
+                UI.toast('Обліковий запис видалено', { type: 'ok' });
+              }, function (err) {
+                UI.toast(UI.errorText(err, 'Не вдалося видалити обліковий запис'), { type: 'err' });
+              });
+            }
+          });
+        });
+        return;
+      }
+      box.innerHTML = '' +
+        '<form class="acc-form" novalidate>' +
+          '<div class="form-grid">' +
+            '<div class="field"><label for="t-acc-user">Логін</label>' +
+              '<input class="input" id="t-acc-user" autocomplete="username" required>' +
+              '<div class="err-t" data-err="username"></div></div>' +
+            '<div class="field"><label for="t-acc-pass">Пароль</label>' +
+              '<input class="input" type="password" id="t-acc-pass" autocomplete="new-password" required>' +
+              '<div class="err-t" data-err="password"></div></div>' +
+          '</div>' +
+          '<div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Створити</button></div>' +
+        '</form>';
+      var form = box.querySelector('form');
+      var btn = form.querySelector('[type="submit"]');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var errs = box.querySelectorAll('[data-err]');
+        Array.prototype.forEach.call(errs, function (n) { n.textContent = ''; });
+        btn.disabled = true;
+        btn.classList.add('is-busy');
+        apiRequest('/teachers/' + t.id + '/account/', 'POST', {
+          username: form.querySelector('#t-acc-user').value.trim(),
+          password: form.querySelector('#t-acc-pass').value
+        }).then(function (res) {
+          if (!ctx.alive()) return;
+          t.account_username = res.username;
+          md.refresh(t);
+          paint(res.username);
+          UI.toast('Обліковий запис створено', { type: 'ok' });
+        }, function (err) {
+          if (!ctx.alive()) return;
+          var data = err && err.data;
+          if (err && err.status === 400 && data && Array.isArray(data.errors)) {
+            var matched = false;
+            data.errors.forEach(function (x) {
+              var cell = Array.prototype.find.call(errs, function (n) { return n.getAttribute('data-err') === x.field; });
+              if (cell) { cell.textContent = x.detail || ''; matched = true; }
+            });
+            btn.disabled = false;
+            btn.classList.remove('is-busy');
+            if (!matched) UI.toast(data.detail || 'Не вдалося створити обліковий запис', { type: 'err' });
+            return;
+          }
+          if (err && err.status === 409 && data && data.code === 'account_exists') {
+            UI.toast('У викладача вже є обліковий запис', { type: 'err' });
+            apiRequest('/teachers/' + t.id + '/').then(function (fresh) {
+              Object.assign(t, fresh);
+              md.refresh(t);
+              paint(fresh.account_username);
+            }, function () {
+              btn.disabled = false;
+              btn.classList.remove('is-busy');
+            });
+            return;
+          }
+          btn.disabled = false;
+          btn.classList.remove('is-busy');
+          UI.toast(UI.errorText(err, 'Не вдалося створити обліковий запис'), { type: 'err' });
+        });
+      });
+    }
+
+    function load() {
+      UI.state(box, 'loading');
+      apiRequest('/teachers/' + t.id + '/').then(function (fresh) {
+        Object.assign(t, fresh);
+        paint(t.account_username);
+      }, function (err) {
+        if (!ctx.alive()) return;
+        UI.state(box, 'error', {
+          text: UI.errorText(err, 'Не вдалося завантажити обліковий запис'),
+          actionLabel: 'Спробувати ще',
+          onAction: load
+        });
+      });
+    }
+
+    if (t.account_username !== undefined) paint(t.account_username);
+    else load();
   }
 
   /* ---------- subjects ---------- */
