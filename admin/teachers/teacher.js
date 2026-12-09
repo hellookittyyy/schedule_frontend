@@ -161,7 +161,6 @@
           username: form.querySelector('#t-acc-user').value.trim(),
           password: form.querySelector('#t-acc-pass').value
         }).then(function (res) {
-          if (!ctx.alive()) return;
           t.account_username = res.username;
           md.refresh(t);
           paint(res.username);
