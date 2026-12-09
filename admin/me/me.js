@@ -10,6 +10,7 @@
   var id = Auth.teacherId();
   var root = document.getElementById('me');
   var WEEKDAYS = ['Неділя', 'Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П’ятниця', 'Субота'];
+  var WD_SHORT = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
   function addDays(d, n) {
     var x = new Date(d.getTime());
@@ -30,14 +31,52 @@
 
   function dm(d) { return d.getDate() + '.' + (d.getMonth() + 1); }
 
+  function dayShort(d) { return WD_SHORT[d.getDay()] + ', ' + dm(d); }
+
   var weekStart = mondayOf(new Date());
   var req = 0;
+  var next;
+  var weekRows = null;
 
   function syncBar() {
     var range = root.querySelector('#me-bar .me-range');
     var today = root.querySelector('#me-bar [data-week="today"]');
     if (range) range.textContent = dm(weekStart) + ' – ' + dm(addDays(weekStart, 6));
     if (today) today.disabled = iso(weekStart) === iso(mondayOf(new Date()));
+    var jump = root.querySelector('#me-next [data-week="jump"]');
+    if (jump && next && next.lesson) {
+      var d = NextLesson.slotDate(next.lesson);
+      jump.disabled = !!d && d >= weekStart && d <= addDays(weekStart, 6);
+    }
+  }
+
+  function paintNext() {
+    var el = document.getElementById('me-next');
+    if (!el) return;
+    if (next === undefined) {
+      el.hidden = true;
+      return;
+    }
+    if (next === null) {
+      el.hidden = false;
+      el.innerHTML = '<div class="card"><span class="muted">Найближчих занять немає</span></div>';
+      syncBar();
+      return;
+    }
+    var d = NextLesson.slotDate(next.lesson);
+    if (!d) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    el.innerHTML =
+      '<div class="card">' +
+        '<div class="me-next-cap">' + (next.now ? 'Зараз триває' : 'Наступне заняття') + '</div>' +
+        '<div class="me-next-when">' + esc(dayShort(d) + ' · ' + NextLesson.relDay(iso(d), new Date())) + '</div>' +
+        row(next.lesson) +
+        '<button type="button" class="btn btn-sm" data-week="jump">Показати тиждень</button>' +
+      '</div>';
+    syncBar();
   }
 
   function row(l) {
@@ -59,8 +98,16 @@
   }
 
   function paint(box, lessons) {
+    weekRows = lessons;
     if (!lessons.length) {
       UI.state(box, 'empty', { text: 'Цього тижня занять немає' });
+      var nd = next && next.lesson ? NextLesson.slotDate(next.lesson) : null;
+      if (nd && nd > addDays(weekStart, 6)) {
+        box.insertAdjacentHTML('beforeend', '<div class="me-hint">' +
+          esc('Найближче заняття — ' + dayShort(nd)) +
+          '<button type="button" class="btn btn-sm" data-week="jump">Перейти</button>' +
+        '</div>');
+      }
       return;
     }
     var today = iso(new Date());
@@ -93,6 +140,20 @@
       (x.period_number || 0) - (y.period_number || 0);
   }
 
+  function loadNext() {
+    apiRequest('/lessons/?teacher_id=' + encodeURIComponent(String(id)) + '&date_from=' + iso(new Date()))
+      .then(function (data) {
+        var rows = Array.isArray(data) ? data : (data && data.results) || [];
+        next = NextLesson.pick(rows, new Date());
+        paintNext();
+        if (weekRows !== null && weekRows.length === 0) paint(document.getElementById('me-list'), weekRows);
+      })
+      .catch(function () {
+        next = undefined;
+        paintNext();
+      });
+  }
+
   function load() {
     var box = document.getElementById('me-list');
     var mine = ++req;
@@ -123,6 +184,7 @@
       '<div class="detail-name">' + esc(Auth.teacherName() || me.username || '') + '</div>' +
       '<a class="btn btn-sm" href="/?t=' + encodeURIComponent(String(id)) + '">Публічна сторінка</a>' +
     '</div>' +
+    '<section class="section" id="me-next" hidden></section>' +
     '<section class="section" id="me-week">' +
       '<div class="me-bar" id="me-bar">' +
         '<button type="button" class="icon-btn sm" data-week="prev" aria-label="Попередній тиждень">' + ic('chevL', 16) + '</button>' +
@@ -139,11 +201,15 @@
     var k = b.getAttribute('data-week');
     if (k === 'prev') weekStart = addDays(weekStart, -7);
     else if (k === 'next') weekStart = addDays(weekStart, 7);
-    else weekStart = mondayOf(new Date());
+    else if (k === 'jump') {
+      if (!next || !next.lesson) return;
+      weekStart = mondayOf(NextLesson.slotDate(next.lesson));
+    } else weekStart = mondayOf(new Date());
     syncBar();
     load();
   });
 
   syncBar();
   load();
+  loadNext();
 })();
