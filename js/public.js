@@ -330,6 +330,27 @@
   $('nextWeek').addEventListener('click', function () { weekStart = addDays(weekStart, 7); loadWeek(); });
   $('todayBtn').addEventListener('click', function () { goToDate(new Date()); });
   $('jumpDate').addEventListener('change', function () { if (this.value) goToDate(parseDate(this.value)); });
+
+  /* ---------- swipe: lessons card ---------- */
+  var touch0 = null;
+  $('lessons').addEventListener('touchstart', function (e) {
+    var t = e.changedTouches[0];
+    touch0 = { x: t.clientX, y: t.clientY, t: Date.now(), el: e.target };
+  }, { passive: true });
+  $('lessons').addEventListener('touchend', function (e) {
+    var s = touch0; touch0 = null;
+    if (!s || !cur || !weekStart) return;
+    if (s.el && s.el.closest && s.el.closest('input, select, .combo-list')) return;
+    var t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) <= 50 || Math.abs(dx) <= 2 * Math.abs(dy) || Date.now() - s.t >= 600) return;
+    var step = dx < 0 ? 1 : -1;
+    if (view !== 'day') { $(step > 0 ? 'nextWeek' : 'prevWeek').click(); return; }
+    if (dayIdx + step >= 0 && dayIdx + step <= 6) {
+      dayIdx += step; renderStrip(); if (weekState === 'ok') renderLessons();
+    } else {
+      goToDate(addDays(weekStart, dayIdx + step));
+    }
+  }, { passive: true });
   function setView(v) {
     view = v;
     Array.prototype.forEach.call($('viewSeg').querySelectorAll('button'), function (b) {
