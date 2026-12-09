@@ -414,8 +414,13 @@
       var pct = Math.round((1 - total / Number(opt.start.total)) * 100);
       msg += ', штраф ' + (pct === 0 ? '0 %' : pct < 0 ? '+' + Math.abs(pct) + ' %' : '−' + pct + ' %');
     }
+    var blocks = (result.issues || []).filter(function (i) { return i && i.severity === 'block'; });
+    if (blocks.length) {
+      msg += '. Причина: ' + (blocks[0].detail || '');
+      if (blocks.length > 1) msg += ' та ще ' + (blocks.length - 1);
+    }
     UI.toast(msg, {
-      type: unassigned > 0 ? 'warn' : 'ok', timeout: 10000,
+      type: (unassigned > 0 || blocks.length) ? 'warn' : 'ok', timeout: 10000,
       action: { label: 'Відкрити розклад', onClick: function () { location.href = '/admin/schedule/'; } }
     });
     return refresh();
