@@ -1,0 +1,12 @@
+/* Мій кабінет (plan 0009 T3): the teacher's week. Desktop only. */
+.me-head{margin-bottom:4px}
+.me-head .btn{margin-left:auto}
+.me-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.me-range{font-weight:600;font-size:13.5px;font-variant-numeric:tabular-nums}
+.me-day+.me-day{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.me-day-cap{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.me-day.is-today .me-day-cap{color:var(--text);box-shadow:inset 3px 0 0 var(--c4);padding-left:9px}
+.me-row{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.me-day-cap+.me-row{border-top:0}
+.me-time{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.me-txt{min-width:0}
