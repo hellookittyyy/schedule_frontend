@@ -37,6 +37,7 @@
   var req = 0;
   var next;
   var weekRows = null;
+  var weekFor = null;
 
   function syncBar() {
     var range = root.querySelector('#me-bar .me-range');
@@ -99,6 +100,7 @@
 
   function paint(box, lessons) {
     weekRows = lessons;
+    weekFor = iso(weekStart);
     if (!lessons.length) {
       UI.state(box, 'empty', { text: 'Цього тижня занять немає' });
       var nd = next && next.lesson ? NextLesson.slotDate(next.lesson) : null;
@@ -146,7 +148,7 @@
         var rows = Array.isArray(data) ? data : (data && data.results) || [];
         next = NextLesson.pick(rows, new Date());
         paintNext();
-        if (weekRows !== null && weekRows.length === 0) paint(document.getElementById('me-list'), weekRows);
+        if (weekRows !== null && weekRows.length === 0 && weekFor === iso(weekStart)) paint(document.getElementById('me-list'), weekRows);
       })
       .catch(function () {
         next = undefined;
@@ -157,6 +159,7 @@
   function load() {
     var box = document.getElementById('me-list');
     var mine = ++req;
+    weekRows = null;
     UI.state(box, 'loading');
     apiRequest('/lessons/?teacher_id=' + encodeURIComponent(String(id)) +
       '&date_from=' + iso(weekStart) + '&date_to=' + iso(addDays(weekStart, 6)))

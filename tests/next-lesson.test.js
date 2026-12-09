@@ -22,7 +22,10 @@ test('NextLesson.pick: unsorted input returns the earliest eligible lesson', fun
   var late = L('2027-02-03', '10:10', '11:30', 1);
   var first = L('2027-02-01', '12:00', '13:00', 2);
   var middle = L('2027-02-02', '09:00', '10:00', 1);
-  assert(NextLesson.pick([late, first, middle], now).lesson === first);
+  var input = [late, first, middle];
+  assert(NextLesson.pick(input, now).lesson === first);
+  assertEqual(input.map(function (l) { return l.time_slot_details.date; }), ['2027-02-03', '2027-02-01', '2027-02-02']);
+  assert(input[0] === late && input[1] === first && input[2] === middle);
 
   var startLate = L('2027-02-01', '12:00', '13:00', 2);
   var startEarly = L('2027-02-01', '09:00', '10:00', 1);
