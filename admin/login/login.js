@@ -6,15 +6,29 @@
     return Auth.safeNext(new URLSearchParams(search).get('next'));
   }
 
+  function landing(search) {
+    if (Auth.role() === 'teacher') return '/admin/me/';
+    return nextFrom(search);
+  }
+
   async function attempt(username, password) {
     if (!username || !password) return { ok: false, message: 'Введіть логін і пароль' };
     try {
       var data = await apiRequest('/auth/login/', 'POST', { username: username, password: password });
-      Auth.set({ token: data.token, username: data.user.username });
+      Auth.set({
+        token: data.token,
+        username: data.user.username,
+        role: data.user.role,
+        teacherId: data.user.teacher_id,
+        teacherName: data.user.teacher_name,
+      });
       return { ok: true };
     } catch (err) {
       if (err.status === 429) return { ok: false, message: 'Забагато спроб, спробуйте за хвилину' };
       if (err.status === 0) return { ok: false, message: 'Немає зв\'язку з сервером' };
+      if (err.status === 403 && err.data && err.data.code === 'not_staff' && !err.data.detail) {
+        return { ok: false, message: 'Обліковий запис не має доступу до системи' };
+      }
       return { ok: false, message: (err.data && err.data.detail) || err.message };
     }
   }
@@ -30,7 +44,7 @@
     }
 
     if (Auth.token()) {
-      Auth.go(nextFrom(location.search));
+      Auth.go(landing(location.search));
       return;
     }
 
@@ -45,7 +59,7 @@
       submit.disabled = true;
       LoginPage.attempt(user.value.trim(), pass.value).then(function (res) {
         if (res.ok) {
-          Auth.go(nextFrom(location.search));
+          Auth.go(landing(location.search));
           return;
         }
         error.textContent = res.message;
@@ -58,7 +72,7 @@
     user.focus();
   }
 
-  window.LoginPage = { nextFrom: nextFrom, attempt: attempt };
+  window.LoginPage = { nextFrom: nextFrom, landing: landing, attempt: attempt };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

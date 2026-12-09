@@ -63,4 +63,53 @@
       '/admin/login/?next=%2Fadmin%2Frooms%2F%3Fx%3D1'
     );
   });
+
+  test('Auth.set/get: stores the role and the teacher fields', function () {
+    var prev = saveAuth();
+    try {
+      Auth.set({
+        token: 'tok',
+        username: 'ivanov',
+        role: 'teacher',
+        teacherId: 7,
+        teacherName: 'Іванов Іван Іванович',
+      });
+      assertEqual(Auth.get(), {
+        token: 'tok',
+        username: 'ivanov',
+        role: 'teacher',
+        teacherId: 7,
+        teacherName: 'Іванов Іван Іванович',
+      });
+      assertEqual(Auth.role(), 'teacher');
+      assertEqual(Auth.teacherId(), 7);
+      assertEqual(Auth.teacherName(), 'Іванов Іван Іванович');
+    } finally {
+      restoreAuth(prev);
+    }
+  });
+
+  test('Auth.role: a session stored before the change counts as admin', function () {
+    var prev = saveAuth();
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ token: 'abc', username: 'admin' }));
+      assertEqual(Auth.role(), 'admin');
+      assertEqual(Auth.teacherId(), null);
+      assertEqual(Auth.teacherName(), '');
+    } finally {
+      restoreAuth(prev);
+    }
+  });
+
+  test('Auth role fields: no session falls back to admin', function () {
+    var prev = saveAuth();
+    try {
+      Auth.clear();
+      assertEqual(Auth.role(), 'admin');
+      assertEqual(Auth.teacherId(), null);
+      assertEqual(Auth.teacherName(), '');
+    } finally {
+      restoreAuth(prev);
+    }
+  });
 })();
