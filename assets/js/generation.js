@@ -35,6 +35,14 @@
     clock = typeof fn === 'function' ? fn : defaultNow;
   }
 
+  function networkError(cause) {
+    var err = new Error("Немає зв'язку з сервером. Генерація могла тривати далі — оновіть сторінку пізніше.");
+    err.status = 0;
+    err.data = null;
+    err.cause = cause;
+    return err;
+  }
+
   function follow(runId, opts) {
     opts = opts || {};
     return new Promise(function (resolve, reject) {
@@ -103,7 +111,7 @@
           }
           failures++;
           if (failures >= 3) {
-            fail(err);
+            fail(networkError(err));
             return;
           }
           scheduleTimer(tick, POLL_MS);
@@ -123,6 +131,9 @@
     return apiRequest('/generation_runs/', 'POST', body).then(function (run) {
       return follow(run.id, opts);
     }, function (err) {
+      if (err && err.status === 0) {
+        throw networkError(err);
+      }
       if (err && err.status === 409 && err.data && err.data.code === 'generation_running' && err.data.run) {
         if (typeof opts.onAttach === 'function') opts.onAttach(err.data.run);
         return follow(err.data.run.id, opts);

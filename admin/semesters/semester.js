@@ -248,9 +248,9 @@
     var gen = document.querySelector('[data-generate]');
     if (!gen) return;
     var blocks = Checks.summary(st.checks).block;
-    gen.disabled = !!st.run || !!blocks;
+    gen.disabled = !!st.run || !st.checks || !!blocks;
     gen.classList.toggle('is-busy', !!st.run);
-    gen.title = st.run ? 'Генерація триває…' : blocks ? 'Спершу усуньте блокери: ' + blocks : '';
+    gen.title = st.run ? 'Генерація триває…' : !st.checks ? 'Перевірка семестру…' : blocks ? 'Спершу усуньте блокери: ' + blocks : '';
     var wrap = document.getElementById('semGen');
     if (!wrap) return;
     wrap.hidden = !st.run;

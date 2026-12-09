@@ -164,12 +164,16 @@
   test('Generation.start: retries network failures up to three in a row', function () {
     setup();
     try {
+      var original = new Error('network');
       FakeApi.route('POST /generation_runs/', { id: 1, status: 'queued' });
       FakeApi.route('GET /generation_runs/1/', function () {
-        throw new Error('network');
+        throw original;
       });
       return expectReject(Generation.start(5)).then(function (err) {
-        assertEqual(err.message, 'network');
+        assertEqual(err.message, "Немає зв'язку з сервером. Генерація могла тривати далі — оновіть сторінку пізніше.");
+        assertEqual(err.status, 0);
+        assertEqual(err.data, null);
+        assertEqual(err.cause, original);
         assertEqual(callsTo('GET').length, 3);
         return null;
       }).then(function () {
@@ -183,6 +187,27 @@
           assertEqual(run.status, 'done');
           assertEqual(attempts, 3);
         });
+      }).finally(cleanup);
+    } catch (err) {
+      cleanup();
+      throw err;
+    }
+  });
+
+  test('Generation.start: a network failure on POST rejects with the Ukrainian message and does not poll', function () {
+    setup();
+    try {
+      FakeApi.route('POST /generation_runs/', function () {
+        var err = new Error('Failed to fetch');
+        err.status = 0;
+        err.data = null;
+        throw err;
+      });
+      return expectReject(Generation.start(5)).then(function (err) {
+        assertEqual(err.message, "Немає зв'язку з сервером. Генерація могла тривати далі — оновіть сторінку пізніше.");
+        assertEqual(err.status, 0);
+        assertEqual(FakeApi.calls.length, 1);
+        assertEqual(callsTo('GET').length, 0);
       }).finally(cleanup);
     } catch (err) {
       cleanup();
