@@ -29,13 +29,99 @@
       Auth.clear();
       FakeApi.route('POST /auth/login/', {
         token: 'tok-123',
-        user: { id: 1, username: 'admin', is_staff: true }
+        user: { id: 1, username: 'admin', is_staff: true, role: 'admin', teacher_id: null, teacher_name: '' }
       });
       return LoginPage.attempt('admin', 'secret').then(function (res) {
         assertEqual(res, { ok: true });
         assertEqual(FakeApi.calls.length, 1);
         assertEqual(FakeApi.calls[0].body, { username: 'admin', password: 'secret' });
-        assertEqual(Auth.get(), { token: 'tok-123', username: 'admin' });
+        assertEqual(Auth.get(), {
+          token: 'tok-123',
+          username: 'admin',
+          role: 'admin',
+          teacherName: ''
+        });
+      }).finally(function () {
+        FakeApi.reset();
+        restoreAuth(prev);
+      });
+    } catch (err) {
+      FakeApi.reset();
+      restoreAuth(prev);
+      throw err;
+    }
+  });
+
+  test('LoginPage.attempt: teacher login stores the cabinet fields and lands in /admin/me/', function () {
+    var prev = saveAuth();
+    FakeApi.install();
+    try {
+      Auth.clear();
+      FakeApi.route('POST /auth/login/', {
+        token: 'tok-teacher',
+        user: { id: 5, username: 'ivanov', is_staff: false, role: 'teacher', teacher_id: 7, teacher_name: 'Іванов Іван Іванович' }
+      });
+      return LoginPage.attempt('ivanov', 'secret').then(function (res) {
+        assertEqual(res, { ok: true });
+        assertEqual(Auth.get(), {
+          token: 'tok-teacher',
+          username: 'ivanov',
+          role: 'teacher',
+          teacherId: 7,
+          teacherName: 'Іванов Іван Іванович'
+        });
+        assertEqual(LoginPage.landing('?next=/admin/rooms/'), '/admin/me/');
+      }).finally(function () {
+        FakeApi.reset();
+        restoreAuth(prev);
+      });
+    } catch (err) {
+      FakeApi.reset();
+      restoreAuth(prev);
+      throw err;
+    }
+  });
+
+  test('LoginPage.landing: an admin keeps next', function () {
+    var prev = saveAuth();
+    try {
+      Auth.set({ token: 'abc', username: 'admin', role: 'admin' });
+      assertEqual(LoginPage.landing('?next=/admin/rooms/'), '/admin/rooms/');
+      assertEqual(LoginPage.landing(''), '/admin/');
+    } finally {
+      restoreAuth(prev);
+    }
+  });
+
+  test('LoginPage.attempt: 403 not_staff without detail shows the fallback message', function () {
+    var prev = saveAuth();
+    FakeApi.install();
+    try {
+      Auth.clear();
+      FakeApi.route('POST /auth/login/', failRoute(403, { code: 'not_staff' }));
+      return LoginPage.attempt('nobody', 'secret').then(function (res) {
+        assertEqual(res, { ok: false, message: 'Обліковий запис не має доступу до системи' });
+        assertEqual(Auth.get(), null);
+      }).finally(function () {
+        FakeApi.reset();
+        restoreAuth(prev);
+      });
+    } catch (err) {
+      FakeApi.reset();
+      restoreAuth(prev);
+      throw err;
+    }
+  });
+
+  test('LoginPage.attempt: 403 with a detail still shows the detail', function () {
+    var prev = saveAuth();
+    FakeApi.install();
+    try {
+      Auth.clear();
+      FakeApi.route('POST /auth/login/', failRoute(403, { code: 'not_staff', detail: 'Обліковий запис викладача видалено' }));
+      return LoginPage.attempt('nobody', 'secret').then(function (res) {
+        assertEqual(res, { ok: false, message: 'Обліковий запис викладача видалено' });
+        assertEqual(Auth.get(), null);
       }).finally(function () {
         FakeApi.reset();
         restoreAuth(prev);
@@ -101,6 +187,58 @@
     } catch (err) {
       FakeApi.reset();
       restoreAuth(prev);
+      throw err;
+    }
+  });
+
+  test('LoginPage.init: the form sends a teacher to the cabinet', function () {
+    var prev = saveAuth();
+    var hadToken = Object.prototype.hasOwnProperty.call(Auth, 'token');
+    var prevToken = Auth.token;
+    var hadGo = Object.prototype.hasOwnProperty.call(Auth, 'go');
+    var prevGo = Auth.go;
+    var host = document.createElement('div');
+    host.innerHTML =
+      '<form id="loginForm">' +
+        '<input id="lg-user">' +
+        '<input id="lg-pass">' +
+        '<p id="lg-error" hidden></p>' +
+        '<button type="submit">Увійти</button>' +
+      '</form>';
+    document.body.appendChild(host);
+    var landed = [];
+
+    function cleanup() {
+      if (host.parentNode) host.parentNode.removeChild(host);
+      FakeApi.reset();
+      if (hadToken) Auth.token = prevToken;
+      else delete Auth.token;
+      if (hadGo) Auth.go = prevGo;
+      else delete Auth.go;
+      restoreAuth(prev);
+    }
+
+    FakeApi.install();
+    try {
+      Auth.clear();
+      Auth.token = function () { return null; };
+      Auth.go = function (url) { landed.push(url); };
+      FakeApi.route('POST /auth/login/', {
+        token: 't',
+        user: { id: 2, username: 't1', is_staff: false, role: 'teacher', teacher_id: 7, teacher_name: 'Іванов Іван Іванович' }
+      });
+      LoginPage.init();
+      document.getElementById('lg-user').value = 't1';
+      document.getElementById('lg-pass').value = 'pw';
+      document.getElementById('loginForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      return delay(0).then(function () {
+        return delay(0);
+      }).then(function () {
+        assertEqual(landed, ['/admin/me/']);
+        assertEqual(Auth.get().role, 'teacher');
+      }).finally(cleanup);
+    } catch (err) {
+      cleanup();
       throw err;
     }
   });

@@ -17,8 +17,12 @@
   }
 
   function set(obj) {
+    var data = { token: obj.token, username: obj.username };
+    if (obj.role != null) data.role = obj.role;
+    if (obj.teacherId != null) data.teacherId = obj.teacherId;
+    if (obj.teacherName != null) data.teacherName = obj.teacherName;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ token: obj.token, username: obj.username }));
+      localStorage.setItem(KEY, JSON.stringify(data));
     } catch (e) {}
   }
 
@@ -29,6 +33,21 @@
   function token() {
     var data = get();
     return data ? data.token : null;
+  }
+
+  function role() {
+    var data = get();
+    return (data && data.role) || 'admin';
+  }
+
+  function teacherId() {
+    var data = get();
+    return data && typeof data.teacherId === 'number' ? data.teacherId : null;
+  }
+
+  function teacherName() {
+    var data = get();
+    return data && typeof data.teacherName === 'string' ? data.teacherName : '';
   }
 
   function isAdminPath(p) {
@@ -71,6 +90,9 @@
     set: set,
     clear: clear,
     token: token,
+    role: role,
+    teacherId: teacherId,
+    teacherName: teacherName,
     isAdminPath: isAdminPath,
     loginUrl: loginUrl,
     safeNext: safeNext,

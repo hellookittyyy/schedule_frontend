@@ -4,7 +4,11 @@
   'use strict';
 
   // Plan 0001 §4. hidden: kept in config, not rendered (page not built yet).
+  // roles: which session roles see the item; no key = admin only (plan 0009 §4.4).
   var NAV = [
+    { items: [
+      { id: 'me', text: 'Мій кабінет', href: '/admin/me/', icon: 'user', c: 4, roles: ['teacher'] }
+    ] },
     { items: [
       { id: 'home', text: 'Головна', href: '/admin/', icon: 'home', c: 2, exact: true },
       { id: 'tasks', text: 'Задачі', href: '/admin/tasks/', icon: 'tasks', c: 1 },
@@ -36,6 +40,16 @@
     return window.Icons ? Icons.svg(name, { cls: 'sh-icon', size: size || 18 }) : '';
   }
 
+  function role() {
+    return window.Auth && Auth.role ? Auth.role() : 'admin';
+  }
+
+  function visible(item, who) {
+    if (item.hidden) return false;
+    var roles = item.roles || ['admin'];
+    return roles.indexOf(who) !== -1;
+  }
+
   function isActive(item, path) {
     if (item.exact) {
       var root = item.href.replace(/\/$/, '');
@@ -46,21 +60,23 @@
   }
 
   function findActive(path) {
+    var who = role();
     for (var g = 0; g < NAV.length; g++) {
       for (var i = 0; i < NAV[g].items.length; i++) {
         var it = NAV[g].items[i];
-        if (!it.hidden && isActive(it, path)) return { item: it, group: NAV[g] };
+        if (visible(it, who) && isActive(it, path)) return { item: it, group: NAV[g] };
       }
     }
     return null;
   }
 
   function navHtml(path) {
+    var who = role();
     var html = '<button type="button" class="sh-menu-btn sh-nav-close" aria-label="Закрити меню" style="align-self:flex-end">' +
       icon('x') + '</button><a class="sh-brand" href="/admin/"><span class="sh-brand-mark">Р</span>' +
       '<span class="sh-brand-name">Розклад</span></a>';
     NAV.forEach(function (group) {
-      var items = group.items.filter(function (it) { return !it.hidden; });
+      var items = group.items.filter(function (it) { return visible(it, who); });
       if (!items.length) return;
       html += '<div class="sh-nav-group">' +
         (group.label ? '<div class="sh-nav-label">' + esc(group.label) + '</div>' : '');
@@ -207,7 +223,7 @@
     if (isOpen() && window.innerWidth > 980) closeNav(false);
   });
 
-  window.Shell = { render: render, setTitle: setTitle, setCrumbs: setCrumbs, actionsEl: actionsEl, nav: NAV };
+  window.Shell = { render: render, setTitle: setTitle, setCrumbs: setCrumbs, actionsEl: actionsEl, navHtml: navHtml, nav: NAV };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();
