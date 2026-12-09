@@ -227,7 +227,6 @@
       '<td><select class="select sm" data-f="teacher" aria-label="Викладач ' + esc(lbl) + '"' + (p.subject == null ? ' disabled' : '') + '>' +
         (p.subject == null ? '<option value="">Спочатку предмет</option>' : (teacherOpt || '<option value="">Оберіть викладача</option>')) + '</select></td>' +
       '<td class="r"><input class="input sm num" type="number" min="1" step="1" data-f="amount" aria-label="Кількість занять ' + esc(lbl) + '" value="' + esc(p.amount != null ? p.amount : '') + '"></td>' +
-      '<td class="r"><input class="input sm num" type="number" min="1" step="1" data-f="duration" aria-label="Тривалість у парах ' + esc(lbl) + '" value="' + esc(p.duration != null ? p.duration : 1) + '"></td>' +
       '<td><select class="select sm" data-f="required_room_type" aria-label="Тип аудиторії ' + esc(lbl) + '">' + options(ref.roomTypes, p.required_room_type, 'Будь-яка') + '</select></td>' +
       '<td class="act">' + (draft
         ? '<button type="button" class="icon-btn sm bare" data-discard aria-label="Скасувати новий запис" title="Скасувати">' + ic('x', 14) + '</button>'
@@ -242,7 +241,7 @@
       return String(a.subject_name || '').localeCompare(String(b.subject_name || ''), 'uk') || (a.class_type - b.class_type) || (a.id - b.id);
     });
     var total = st.ctx.el.querySelector('#sp-total');
-    var pairs = rows.reduce(function (s, p) { return s + (Number(p.amount) || 0) * (Number(p.duration) || 0); }, 0);
+    var pairs = rows.reduce(function (s, p) { return s + (Number(p.amount) || 0); }, 0);
     if (total) total.textContent = rows.length ? plural(rows.length, 'запис', 'записи', 'записів') + ' · ' + plural(pairs, 'пара', 'пари', 'пар') : '';
     if (!rows.length && !st.drafts.length) {
       UI.state(box, 'empty', { text: 'У цьому семестрі план порожній', actionLabel: 'Додати предмет', onAction: function () { addDraft(st); } });
@@ -250,15 +249,15 @@
     }
     var scopeRow = '';
     if (st.drafts.length && st.it.kind === 'group' && hasCourse(st.it)) {
-      scopeRow = '<tr class="sp-scope"><td colspan="7"><label>Новий запис для ' +
+      scopeRow = '<tr class="sp-scope"><td colspan="6"><label>Новий запис для ' +
         '<select class="select sm" data-scope aria-label="Для кого створити запис">' +
           '<option value="one"' + (st.scope === 'one' ? ' selected' : '') + '>групи ' + esc(st.it.name) + '</option>' +
           '<option value="course"' + (st.scope === 'course' ? ' selected' : '') + '>усіх груп ' + esc(st.it.src.current_course) + ' курсу</option>' +
         '</select></label><span class="muted sm">Запис збережеться, щойно заповните предмет, тип, викладача й кількість.</span></td></tr>';
     }
     box.innerHTML = '<div class="tbl-wrap"><table class="tbl sp-tbl">' +
-      '<colgroup><col class="c-subj"><col class="c-type"><col class="c-teach"><col class="c-n"><col class="c-n"><col class="c-room"><col class="c-act"></colgroup>' +
-      '<thead><tr><th>Предмет</th><th>Тип заняття</th><th>Викладач</th><th class="r">Занять</th><th class="r" title="Тривалість одного заняття в парах">Пар</th><th>Аудиторія</th><th class="act"></th></tr></thead>' +
+      '<colgroup><col class="c-subj"><col class="c-type"><col class="c-teach"><col class="c-n"><col class="c-room"><col class="c-act"></colgroup>' +
+      '<thead><tr><th>Предмет</th><th>Тип заняття</th><th>Викладач</th><th class="r">Занять</th><th>Аудиторія</th><th class="act"></th></tr></thead>' +
       '<tbody>' + rows.map(rowHtml).join('') + st.drafts.map(rowHtml).join('') + scopeRow + '</tbody></table></div>';
     // Fill teacher selects with the teachers qualified for each row's subject.
     box.querySelectorAll('tbody tr[data-k]').forEach(function (tr) {
@@ -293,7 +292,7 @@
     function n(x) { return x === '' ? null : Number(x); }
     return {
       subject: n(v('subject')), class_type: n(v('class_type')), teacher: n(v('teacher')),
-      amount: n(v('amount')), duration: n(v('duration')), required_room_type: n(v('required_room_type'))
+      amount: n(v('amount')), required_room_type: n(v('required_room_type'))
     };
   }
   function missing(v) {
@@ -302,7 +301,6 @@
     if (v.class_type == null) m.push('class_type');
     if (v.teacher == null) m.push('teacher');
     if (!(v.amount >= 1) || Math.floor(v.amount) !== v.amount) m.push('amount');
-    if (!(v.duration >= 1) || Math.floor(v.duration) !== v.duration) m.push('duration');
     return m;
   }
   function markErr(tr, fields) {
@@ -354,7 +352,7 @@
       stream: st.it.kind === 'stream' ? st.it.id : null,
       constraints: p.constraints || {}
     }, v);
-    if (!p._tmp && ['subject', 'class_type', 'teacher', 'amount', 'duration', 'required_room_type'].every(function (k) {
+    if (!p._tmp && ['subject', 'class_type', 'teacher', 'amount', 'required_room_type'].every(function (k) {
       return String(p[k] == null ? '' : p[k]) === String(v[k] == null ? '' : v[k]);
     })) return;
     var ctx = st.ctx;
@@ -412,7 +410,7 @@
     var total = st.ctx.el.querySelector('#sp-total');
     if (!total) return;
     var rows = plansOf(st.it);
-    var pairs = rows.reduce(function (s, p) { return s + (Number(p.amount) || 0) * (Number(p.duration) || 0); }, 0);
+    var pairs = rows.reduce(function (s, p) { return s + (Number(p.amount) || 0); }, 0);
     total.textContent = rows.length ? plural(rows.length, 'запис', 'записи', 'записів') + ' · ' + plural(pairs, 'пара', 'пари', 'пар') : '';
   }
 
@@ -420,7 +418,7 @@
     var box = st.ctx.el.querySelector('#sp-plan');
     var existing = st.drafts[0] && box.querySelector('tr[data-k="' + st.drafts[0]._tmp + '"]');
     if (!existing) {
-      st.drafts.push({ _tmp: 'd' + (++draftSeq), semester: Number(semId), subject: null, class_type: null, teacher: null, amount: null, duration: 1, required_room_type: null });
+      st.drafts.push({ _tmp: 'd' + (++draftSeq), semester: Number(semId), subject: null, class_type: null, teacher: null, amount: null, required_room_type: null });
       renderPlan(st);
     }
     var tr = box.querySelector('tr.sp-draft');
