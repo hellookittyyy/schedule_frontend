@@ -1,4 +1,4 @@
-/* Public schedule page (Mosaic). Desktop-only centred column; tokens only. */
+/* Public schedule page (Mosaic). Centred column; phones via the @media block at the end; tokens only. */
 .pub-wrap{min-height:100vh;background:var(--bg);padding:28px 24px 64px}
 .pub{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .pub-head{display:flex;align-items:center;gap:10px;padding-bottom:6px}
@@ -70,3 +70,22 @@
 .pub-intro{padding:36px var(--pad)}
 .pub-sched{display:flex;flex-direction:column;gap:14px}
 .pub-wrap [hidden]{display:none!important}
+
+@media (max-width: 640px) {
+  .pub-wrap{padding:16px 12px 48px}
+  .pub-find{flex-direction:column}
+  .pub-course{width:100%}
+  .pub-title{flex-wrap:wrap;align-items:flex-start;gap:8px}
+  .pub-title h1{font-size:24px}
+  .pub-mine{min-height:40px}
+  .pub-week{flex-wrap:wrap;row-gap:8px}
+  .pub-week .sp{display:none}
+  .pub-week .input{width:auto;flex:1;min-width:0}
+  .daystrip{gap:4px}
+  .dn{font-size:15px}
+  .lessons{padding:4px 12px}
+  .lesson{grid-template-columns:52px minmax(0,1fr);row-gap:4px}
+  .lesson > .badge{grid-column:2;justify-self:start}
+  .lesson.is-gap{grid-template-columns:52px 1fr}
+  .now-title{font-size:19px}
+}
