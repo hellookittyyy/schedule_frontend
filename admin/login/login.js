@@ -72,7 +72,7 @@
     user.focus();
   }
 
-  window.LoginPage = { nextFrom: nextFrom, landing: landing, attempt: attempt };
+  window.LoginPage = { nextFrom: nextFrom, landing: landing, attempt: attempt, init: init };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

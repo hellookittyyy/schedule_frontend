@@ -191,6 +191,58 @@
     }
   });
 
+  test('LoginPage.init: the form sends a teacher to the cabinet', function () {
+    var prev = saveAuth();
+    var hadToken = Object.prototype.hasOwnProperty.call(Auth, 'token');
+    var prevToken = Auth.token;
+    var hadGo = Object.prototype.hasOwnProperty.call(Auth, 'go');
+    var prevGo = Auth.go;
+    var host = document.createElement('div');
+    host.innerHTML =
+      '<form id="loginForm">' +
+        '<input id="lg-user">' +
+        '<input id="lg-pass">' +
+        '<p id="lg-error" hidden></p>' +
+        '<button type="submit">Увійти</button>' +
+      '</form>';
+    document.body.appendChild(host);
+    var landed = [];
+
+    function cleanup() {
+      if (host.parentNode) host.parentNode.removeChild(host);
+      FakeApi.reset();
+      if (hadToken) Auth.token = prevToken;
+      else delete Auth.token;
+      if (hadGo) Auth.go = prevGo;
+      else delete Auth.go;
+      restoreAuth(prev);
+    }
+
+    FakeApi.install();
+    try {
+      Auth.clear();
+      Auth.token = function () { return null; };
+      Auth.go = function (url) { landed.push(url); };
+      FakeApi.route('POST /auth/login/', {
+        token: 't',
+        user: { id: 2, username: 't1', is_staff: false, role: 'teacher', teacher_id: 7, teacher_name: 'Іванов Іван Іванович' }
+      });
+      LoginPage.init();
+      document.getElementById('lg-user').value = 't1';
+      document.getElementById('lg-pass').value = 'pw';
+      document.getElementById('loginForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      return delay(0).then(function () {
+        return delay(0);
+      }).then(function () {
+        assertEqual(landed, ['/admin/me/']);
+        assertEqual(Auth.get().role, 'teacher');
+      }).finally(cleanup);
+    } catch (err) {
+      cleanup();
+      throw err;
+    }
+  });
+
   test('LoginPage.nextFrom: only admin paths, fallback /admin/', function () {
     assertEqual(LoginPage.nextFrom('?next=%2Fadmin%2Frooms%2F'), '/admin/rooms/');
     assertEqual(LoginPage.nextFrom('?next=https%3A%2F%2Fevil.com'), '/admin/');
