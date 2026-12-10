@@ -384,8 +384,10 @@
       var id = String(cb.getAttribute('data-ver-check'));
       var i = st.verSel.indexOf(id);
       if (cb.checked) {
-        if (i === -1 && st.verSel.length < 2) st.verSel.push(id);
-        if (i === -1 && st.verSel.length >= 2) cb.checked = false;
+        if (i === -1) {
+          if (st.verSel.length < 2) st.verSel.push(id);
+          else cb.checked = false;
+        }
       } else if (i !== -1) {
         st.verSel.splice(i, 1);
       }
@@ -486,8 +488,10 @@
     var a = st.verSel[0], b = st.verSel[1];
     var semId = st.sem.id, token = st.token;
     var line = box.querySelector('[data-compare-line]');
+    var pair = a + '|' + b;
     Versions.compare(a, b).then(function (res) {
       if (token !== st.token || !st.sem || st.sem.id !== semId || !document.contains(box) || !line) return;
+      if (st.verSel.length !== 2 || st.verSel[0] + '|' + st.verSel[1] !== pair) return;
       var pen = (res && res.penalty) || {};
       var moved = Number(res && res.moved) || 0;
       line.textContent = 'Переміщено ' + plural(moved, 'заняття', 'заняття', 'занять') +
