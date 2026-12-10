@@ -367,9 +367,11 @@
       ', ' + verPad(d.getHours()) + ':' + verPad(d.getMinutes());
   }
 
-  function verPenalty(v) {
-    return v.metrics && v.metrics.total != null ? String(v.metrics.total) : '—';
+  function verMetric(v, key) {
+    return v.metrics && v.metrics[key] != null ? String(v.metrics[key]) : '—';
   }
+
+  function verPenalty(v) { return verMetric(v, 'total'); }
 
   function findVersion(id) {
     return (st.versions || []).find(function (v) { return String(v.id) === String(id); });
@@ -434,7 +436,7 @@
     }
     box.innerHTML = head + '<div class="tbl-wrap"><table class="tbl sem-ver-tbl">' +
       '<thead><tr><th class="ver-pick"></th><th>№</th><th>Створено</th><th>Джерело</th>' +
-      '<th class="r">Занять</th><th>Публікація</th><th class="r">Штраф</th><th></th></tr></thead><tbody>' +
+      '<th class="r">Розміщено</th><th class="r">Не розміщено</th><th class="r">Штраф</th><th></th><th></th></tr></thead><tbody>' +
       rows.map(function (v) {
         var id = esc(v.id);
         var pub = !!v.is_published;
@@ -443,14 +445,15 @@
           '<td class="num">' + esc(v.number) + '</td>' +
           '<td class="num">' + esc(verStamp(v)) + '</td>' +
           '<td>' + esc(Versions.sourceText(v)) + '</td>' +
-          '<td class="num r">' + esc(v.lesson_count) + '</td>' +
-          '<td>' + (pub ? 'опубліковано' : '<span class="muted">не опубліковано</span>') + '</td>' +
+          '<td class="num r">' + esc(verMetric(v, 'placed')) + '</td>' +
+          '<td class="num r">' + esc(verMetric(v, 'unassigned')) + '</td>' +
           '<td class="num r">' + esc(verPenalty(v)) + '</td>' +
+          '<td>' + (pub ? 'опубліковано' : '') + '</td>' +
           '<td class="act"><div class="sem-ver-actions">' +
             (pub ? '' : '<button type="button" class="btn btn-sm" data-ver-act="publish" data-ver-id="' + id + '">Опублікувати</button>') +
             '<button type="button" class="btn btn-sm btn-ghost" data-ver-act="restore" data-ver-id="' + id + '">Відновити</button>' +
           '</div></td></tr>' +
-          '<tr class="ver-cf"><td colspan="8">' +
+          '<tr class="ver-cf"><td colspan="9">' +
             '<div class="danger sem-ver-confirm" data-ver-pub="' + id + '"></div>' +
             '<div class="danger sem-ver-confirm" data-ver-res="' + id + '"></div>' +
           '</td></tr>';
