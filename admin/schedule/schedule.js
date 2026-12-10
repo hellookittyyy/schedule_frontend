@@ -228,9 +228,10 @@ function renderWeek() {
 }
 
 /* ---------- lessons ---------- */
-function lessonType(name) {
+function lessonType(name, isExam) {
     const n = String(name || '').toLowerCase();
-    if (n.includes('екзам') || n.includes('іспит') || n.includes('exam')) return 'exam';
+    if (isExam === true) return 'exam';
+    if (isExam !== false && (n.includes('екзам') || n.includes('іспит') || n.includes('exam'))) return 'exam';
     if (n.includes('лекц') || n.includes('lecture')) return 'lec';
     if (n.includes('лаб') || n.includes('lab')) return 'lab';
     if (n.includes('практ') || n.includes('семінар') || n.includes('practic')) return 'pr';
@@ -303,7 +304,7 @@ function lessonCardHtml(lesson) {
     const room = lesson.room_details && lesson.room_details.title;
     const target = sp.group || sp.stream;
     const locked = !!lesson.is_locked;
-    return `<div class="ls ${lessonType(sp.class_type)}${locked ? ' is-locked' : ''}" data-id="${esc(lesson.id)}" draggable="${locked ? 'false' : 'true'}" tabindex="0">` +
+    return `<div class="ls ${lessonType(sp.class_type, sp.is_exam)}${locked ? ' is-locked' : ''}" data-id="${esc(lesson.id)}" draggable="${locked ? 'false' : 'true'}" tabindex="0">` +
         (sp.class_type ? `<span class="tp">${esc(sp.class_type)}</span>` : '') +
         `<b>${esc(sp.subject || 'Без предмета')}</b>` +
         (target ? `<span class="m">${esc(target)}</span>` : '') +
@@ -365,7 +366,7 @@ function openLesson(id) {
     const slot = lesson.time_slot ? (lesson.time_slot_details || {}) : null;
     const locked = !!lesson.is_locked;
     const unplaced = !lesson.time_slot;
-    const type = lessonType(sp.class_type);
+    const type = lessonType(sp.class_type, sp.is_exam);
 
     const roomOptions = roomsCache.map(r =>
         `<option value="${esc(r.id)}"${r.id === lesson.room ? ' selected' : ''}>${esc(r.title)} (${esc(r.capacity)} місць)</option>`

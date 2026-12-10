@@ -85,12 +85,13 @@
     });
   }
 
-  function typeBadge(name) {
+  function typeBadge(name, isExam) {
     var n = (name || '').toLowerCase(), c = '';
-    if (n.indexOf('лек') === 0) c = 'badge-lec';
+    if (isExam === true) c = 'badge-exam';
+    else if (n.indexOf('лек') === 0) c = 'badge-lec';
     else if (n.indexOf('прак') === 0 || n.indexOf('сем') === 0) c = 'badge-pr';
     else if (n.indexOf('лаб') === 0) c = 'badge-lab';
-    else if (n.indexOf('екз') === 0 || n.indexOf('зал') === 0) c = 'badge-exam';
+    else if ((isExam !== false && n.indexOf('екз') === 0) || n.indexOf('зал') === 0) c = 'badge-exam';
     return name ? '<span class="badge ' + c + '">' + esc(name) + '</span>' : '';
   }
   function who(l) {
@@ -278,7 +279,7 @@
     if (s.date === todayIso) { if (endOf(l) <= now) cls += ' is-past'; else if (startOf(l) <= now) cls += ' is-now'; }
     return '<div class="' + cls + '"' + (s.date === todayIso ? ' data-start="' + startOf(l).getTime() + '" data-end="' + endOf(l).getTime() + '"' : '') + '><div class="l-time"><b>' + esc(hm(s.start_time)) + '</b><span>' + esc(hm(s.end_time)) + '</span></div>' +
       '<div class="l-body"><div class="l-title">' + esc(p.subject || '') + '</div><div class="l-meta">' +
-      (s.period_number ? esc(s.period_number + ' пара') + (metaLine(l) ? ' · ' : '') : '') + metaLine(l) + '</div></div>' + typeBadge(p.class_type) + '</div>';
+      (s.period_number ? esc(s.period_number + ' пара') + (metaLine(l) ? ' · ' : '') : '') + metaLine(l) + '</div></div>' + typeBadge(p.class_type, p.is_exam) + '</div>';
   }
   function dayRows(ls) {
     var todayIso = iso(new Date()), now = new Date(), out = '';
@@ -387,7 +388,7 @@
       var ns = slot(nextL), d = parseDate(ns.date), when = hm(ns.start_time);
       if (ns.date !== iso(now)) when = (ns.date === iso(addDays(now, 1)) ? 'завтра' : DW[dayIndex(d)].toLowerCase() + ', ' + dateLong(d)) + ' · ' + when;
       xc.innerHTML = '<span class="next-label">Далі · ' + esc(when) + '</span><span class="next-title">' + esc(plan(nextL).subject || '') + '</span>' +
-        typeBadge(plan(nextL).class_type) + (metaLine(nextL) ? '<span class="muted sm">' + metaLine(nextL) + '</span>' : '');
+        typeBadge(plan(nextL).class_type, plan(nextL).is_exam) + (metaLine(nextL) ? '<span class="muted sm">' + metaLine(nextL) + '</span>' : '');
     }
   }
   // Only today's rows change with time: flip their past/now classes instead of rebuilding the list.

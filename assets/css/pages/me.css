@@ -10,3 +10,7 @@
 .me-day-cap+.me-row{border-top:0}
 .me-time{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .me-txt{min-width:0}
+.me-next-cap{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.me-next-when{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-bottom:2px}
+#me-next .btn{margin-top:8px}
+.me-hint{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:8px;font-size:12.5px;color:var(--muted)}
