@@ -26,8 +26,10 @@ async function init() {
     if (actions) {
         actions.innerHTML =
             '<button type="button" class="btn" id="btnRefresh">Оновити</button>' +
+            '<button type="button" class="btn" id="btnSaveVersion">Зберегти як версію</button>' +
             '<button type="button" class="btn btn-primary" id="btnGenerate">' + Icons.svg('bolt', { size: 16 }) + 'Згенерувати</button>';
         $('btnRefresh').addEventListener('click', () => { if (currentSemesterId) loadSchedule(currentSemesterId); });
+        $('btnSaveVersion').addEventListener('click', saveVersion);
         $('btnGenerate').addEventListener('click', askGenerate);
     }
 
@@ -101,6 +103,7 @@ function showGridState(kind, text) {
 async function loadSchedule(semesterId) {
     currentSemesterId = semesterId;
     const token = ++loadToken;
+    $('schPublished').hidden = true;
     showGridState('loading');
     try {
         const [slotsData, lessonsData] = await Promise.all([
@@ -118,10 +121,57 @@ async function loadSchedule(semesterId) {
         fillViewValues();
         renderWeek();
         maybeAttachActive(semesterId);
+        loadPublished(semesterId, token);
     } catch (error) {
         if (token !== loadToken) return;
         UI.toast('Помилка завантаження розкладу', { type: 'err' });
         showGridState('error', 'Помилка завантаження даних');
+    }
+}
+
+/* ---------- versions ---------- */
+function pad2(value) { return value < 10 ? '0' + value : '' + value; }
+
+function versionStamp(raw) {
+    const d = new Date(raw);
+    if (isNaN(d.getTime())) return '';
+    return pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + ', ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+async function loadPublished(semesterId, token) {
+    const box = $('schPublished');
+    try {
+        const data = await Versions.list(semesterId);
+        if (token !== loadToken || String(semesterId) !== String(currentSemesterId)) return;
+        const list = data.results || data;
+        const published = Array.isArray(list) ? list.find(v => v.is_published) : null;
+        box.textContent = published
+            ? 'Публічно: версія ' + published.number + ' від ' + versionStamp(published.created_at)
+            : 'Ще не опубліковано';
+        box.hidden = false;
+    } catch (error) {
+        if (token !== loadToken) return;
+        box.hidden = true;
+    }
+}
+
+async function saveVersion() {
+    if (!currentSemesterId) {
+        UI.toast('Оберіть семестр', { type: 'warn' });
+        return;
+    }
+    const btn = $('btnSaveVersion');
+    if (!btn || btn.disabled) return;
+    const semId = currentSemesterId;
+    btn.disabled = true;
+    try {
+        const res = await Versions.create(semId);
+        UI.toast('Збережено версію ' + res.number, { type: 'ok' });
+        if (String(semId) === String(currentSemesterId)) loadPublished(semId, loadToken);
+    } catch (error) {
+        UI.toast('Не вдалося зберегти версію: ' + UI.errorText(error), { type: 'err', timeout: 8000 });
+    } finally {
+        btn.disabled = false;
     }
 }
 

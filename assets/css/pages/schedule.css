@@ -6,6 +6,7 @@
 .sch-filter{display:flex;align-items:center;gap:8px;margin-left:auto}
 .sch-view-value{width:auto;min-width:180px;max-width:280px}
 
+.sch-pub{margin:-6px 0 16px}
 .sch-gen-confirm{margin:0 0 16px}
 .sch-gen-confirm:not(.is-confirm){display:none}
 .sch-gen-confirm .confirm{padding-top:0;border-top:0}
