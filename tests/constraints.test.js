@@ -43,4 +43,21 @@
     assertEqual(JSON.stringify(w.cfg), before);
     assertEqual(w.cfg.value, { Monday: [1, 4], Thursday: [2] });
   });
+  function ids(cat) { return ConstraintRules.typesFor(cat).map(function (t) { return t.id; }); }
+
+  test('ConstraintRules.typesFor: unwanted_time is offered for a teacher only', function () {
+    assert(ids('teacher').indexOf('unwanted_time') >= 0, 'teacher lacks unwanted_time');
+    ['group', 'room', 'stream', 'global'].forEach(function (cat) {
+      assert(ids(cat).indexOf('unwanted_time') < 0, cat + ' offers unwanted_time');
+    });
+    assert(ids('group').indexOf('time_block') >= 0, 'group lost time_block');
+    assertEqual(ids('global'), ['sequential_lessons']);
+  });
+
+  test('ConstraintRules.summary: unwanted_time reads as a soft preference', function () {
+    var cfg = { type: 'unwanted_time', value: { '1': [1, 2], '5': [5] } };
+    assertEqual(ConstraintRules.summary('teacher', cfg), 'небажано у пн, 1–2 пара; пт, 5 пара');
+    assertEqual(ConstraintRules.summary('teacher', { type: 'unwanted_time', value: {} }), 'небажані пари не обрано');
+    assertEqual(ConstraintRules.defaultCfg('unwanted_time'), { type: 'unwanted_time', value: {} });
+  });
 })();
