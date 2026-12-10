@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="/assets/css/base.css?v=27556bf0">
     <link rel="stylesheet" href="/assets/css/components.css?v=5bbfd7ff">
     <link rel="stylesheet" href="/assets/css/shell.css?v=9ff75eef">
-    <link rel="stylesheet" href="/assets/css/pages/schedule.css?v=a5fb7941">
+    <link rel="stylesheet" href="/assets/css/pages/schedule.css?v=0ac5320b">
 </head>
 <body>
     <div id="sidebar-container"></div>
@@ -60,10 +60,13 @@
 
     <div class="busy" id="generationLoader" role="status">
         <div class="busy-box">
-            <span class="spinner lg"></span>
+            <span class="spinner lg" id="genSpinner"></span>
             <h3>Генерація розкладу</h3>
-            <p>Алгоритм шукає оптимальні варіанти.</p>
-            <div id="generationLog" class="log">Ініціалізація…</div>
+            <p id="genStage">Підготовка даних</p>
+            <div class="progress"><i id="genBar" style="width:0"></i></div>
+            <div id="genResult" hidden></div>
+            <details id="genLogWrap" hidden><summary>Журнал</summary><div id="generationLog" class="log"></div></details>
+            <button type="button" class="btn" id="genClose" hidden>Закрити</button>
         </div>
     </div>
 
@@ -73,7 +76,8 @@
     <script src="/assets/js/icons.js?v=eb6ccbed"></script>
     <script src="/assets/js/shell.js?v=d02dc276"></script>
     <script src="/assets/js/checks.js?v=eac9524f"></script>
+    <script src="/assets/js/generation.js?v=9164d2c7"></script>
     <script src="moves.js?v=288a65bd"></script>
-    <script src="schedule.js?v=4c20d760"></script>
+    <script src="schedule.js?v=8dfe470f"></script>
 </body>
 </html>

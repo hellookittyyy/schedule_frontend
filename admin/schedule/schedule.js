@@ -31,6 +31,7 @@ async function init() {
         $('btnGenerate').addEventListener('click', askGenerate);
     }
 
+    $('genClose').addEventListener('click', closeGeneration);
     $('semesterSelect').addEventListener('change', (e) => { if (e.target.value) loadSchedule(e.target.value); });
     $('viewSeg').addEventListener('click', onViewClick);
     $('viewValue').addEventListener('change', (e) => { view.value = e.target.value; renderLessons(); });
@@ -116,6 +117,7 @@ async function loadSchedule(semesterId) {
 
         fillViewValues();
         renderWeek();
+        maybeAttachActive(semesterId);
     } catch (error) {
         if (token !== loadToken) return;
         UI.toast('Помилка завантаження розкладу', { type: 'err' });
@@ -451,9 +453,42 @@ function openLesson(id) {
 
 /* ---------- generation ---------- */
 // Same rules as the semester page: blocked by preflight blockers, one run at a time.
+// Runs in the background (Generation client); the overlay follows progress and shows the result.
 let generating = false;
+let genSucceeded = false;
 
 function plural(n, one, few, many) { return UI.plural(n, one, few, many); }
+
+function setGenBusy(on) {
+    const btn = $('btnGenerate');
+    if (!btn) return;
+    btn.disabled = on;
+    btn.classList.toggle('is-busy', on);
+    btn.title = on ? 'Генерація триває…' : '';
+}
+
+function openGeneration() {
+    $('generationLoader').classList.add('is-open');
+    $('genBar').style.width = '0';
+    $('genStage').textContent = 'Підготовка даних';
+    $('genResult').hidden = true;
+    $('genLogWrap').hidden = true;
+    $('genClose').hidden = true;
+    $('genSpinner').hidden = false;
+    $('generationLog').textContent = '';
+}
+
+function genHandlers() {
+    return {
+        onProgress(run) {
+            $('genBar').style.width = (Number(run.progress) || 0) + '%';
+            $('genStage').textContent = Generation.STAGES[run.stage] || 'Генерація…';
+        },
+        onAttach() {
+            UI.toast('Генерація вже триває — показуємо її хід', { timeout: 6000 });
+        }
+    };
+}
 
 async function askGenerate() {
     if (!currentSemesterId) { UI.toast('Оберіть семестр', { type: 'warn' }); return; }
@@ -485,43 +520,99 @@ async function askGenerate() {
           (sem ? ' семестру «' + sem.name + '»' : '') + ', і розклад буде складено заново.' +
           (locked ? ' Заблоковані заняття (' + locked + ') залишаться.' : '')
         : 'Розклад семестру' + (sem ? ' «' + sem.name + '»' : '') + ' буде складено з навчальних планів.';
+    const opts = Generation.mountOptions($('genConfirm'));
     UI.confirmInline($('genConfirm'), {
         warning: warning,
         question: 'Запустити генерацію?',
         yes: 'Згенерувати',
         no: 'Скасувати',
-        onYes: () => runGeneration(semId)
+        onYes: () => { runGeneration(semId, opts.get()); }
     });
 }
 
-async function runGeneration(semId) {
+async function runGeneration(semId, opts) {
     if (generating) return;
     generating = true;
-    const btn = $('btnGenerate');
-    if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
-    const loader = $('generationLoader');
-    const logBox = $('generationLog');
-    loader.classList.add('is-open');
-    logBox.textContent = 'Запуск алгоритму…';
+    genSucceeded = false;
+    setGenBusy(true);
+    openGeneration();
     try {
-        const data = await apiRequest('/generate-schedule/', 'POST', { semester_id: semId });
-        if (!data.success) throw new Error(data.error || 'Невідома помилка');
-        logBox.textContent = data.logs ? data.logs.join('\n') : 'Готово';
-        if (Array.isArray(data.issues) && data.issues.length) {
-            logBox.textContent += '\n\nПричини:\n' + data.issues.map(i => '• ' + i.detail).join('\n');
-        }
-        Checks.invalidate(semId);
-        await new Promise(r => setTimeout(r, 1000));
-        loader.classList.remove('is-open');
-        if (String(semId) === String(currentSemesterId)) loadSchedule(semId);
-        UI.toast(`Генерацію завершено. Створено: ${data.created}`, { type: 'ok' });
+        const run = await Generation.start(semId, Object.assign(
+            { mode: opts.mode, timeBudget: opts.timeBudget }, genHandlers()));
+        showGenerated(run);
     } catch (error) {
-        logBox.textContent += `\nПомилка: ${error.message}`;
-        UI.toast('Помилка генерації', { type: 'err' });
-        await new Promise(r => setTimeout(r, 3000));
-        loader.classList.remove('is-open');
-    } finally {
-        generating = false;
-        if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); }
+        showGenerationError(error);
     }
+}
+
+function genLogText(result) {
+    const logs = Array.isArray(result.logs) ? result.logs : [];
+    let text = logs.join('\n');
+    const issues = Array.isArray(result.issues) ? result.issues : [];
+    if (issues.length) {
+        text += (text ? '\n\n' : '') + 'Причини:\n' +
+            issues.map(i => '• ' + (i.detail || i.code || '')).join('\n');
+    }
+    return text;
+}
+
+function showGenerated(run) {
+    const result = run.result || {};
+    $('genSpinner').hidden = true;
+    $('genBar').style.width = (Number(run.progress) || 0) + '%';
+    $('genStage').textContent = 'Готово';
+
+    const rows = Generation.summary(result);
+    const resultBox = $('genResult');
+    resultBox.innerHTML = '<dl class="gen-sum">' +
+        rows.map(r => '<dt>' + esc(r.label) + '</dt><dd>' + esc(r.value) + '</dd>').join('') +
+        '</dl>';
+    resultBox.hidden = false;
+
+    const text = genLogText(result);
+    $('generationLog').textContent = text;
+    $('genLogWrap').hidden = !text;
+    $('genClose').hidden = false;
+    genSucceeded = true;
+}
+
+function showGenerationError(error) {
+    $('genSpinner').hidden = true;
+    $('genStage').textContent = 'Помилка: ' + UI.errorText(error);
+    $('genClose').hidden = false;
+    genSucceeded = false;
+    UI.toast(UI.errorText(error), { type: 'err', timeout: 8000 });
+}
+
+function attachRun(run) {
+    if (generating || !run) return;
+    generating = true;
+    genSucceeded = false;
+    setGenBusy(true);
+    openGeneration();
+    Generation.follow(run.id, genHandlers()).then(showGenerated, showGenerationError);
+}
+
+async function maybeAttachActive(semesterId) {
+    if (generating) return;
+    let run = null;
+    try {
+        run = await Generation.active(semesterId);
+    } catch (error) {
+        return;
+    }
+    if (!run || generating || String(semesterId) !== String(currentSemesterId)) return;
+    attachRun(run);
+}
+
+function closeGeneration() {
+    $('generationLoader').classList.remove('is-open');
+    generating = false;
+    setGenBusy(false);
+    if (!genSucceeded) return;
+    genSucceeded = false;
+    const semId = currentSemesterId;
+    if (!semId) return;
+    Checks.invalidate(semId);
+    loadSchedule(semId);
 }

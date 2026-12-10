@@ -12,6 +12,18 @@
 #genConfirm:not(.is-confirm){display:none}
 #genConfirm{background:color-mix(in srgb,var(--mid) 10%,var(--surface));border-color:color-mix(in srgb,var(--mid) 40%,var(--line))}
 
+/* background generation progress in the shell actions */
+.sem-gen{display:inline-flex;align-items:center;gap:8px}
+.sem-gen[hidden]{display:none}
+.sem-gen-stage{font-size:12px;color:var(--muted);white-space:nowrap}
+.sem-gen-bar{width:80px;flex:none}
+
+/* shared generation options row (same as schedule.css) */
+.gen-opts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%}
+.gen-time{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.gen-time[hidden]{display:none}
+.gen-time .select{width:auto;min-width:88px}
+
 /* title badge next to the shell title */
 .sh-title .badge{margin-left:10px;vertical-align:middle}
 

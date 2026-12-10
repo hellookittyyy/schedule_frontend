@@ -13,7 +13,8 @@
     ['Friday', 'Пт'], ['Saturday', 'Сб'], ['Sunday', 'Нд']];
 
   var st = { semesters: [], sem: null, view: 'overview', checks: null, data: null, lessons: null,
-    constraints: null, calendar: null, token: 0, generating: false };
+    constraints: null, calendar: null, token: 0, run: null };
+  var genSeq = 0;
 
   /* ---------- routing ---------- */
   function params() { return new URLSearchParams(location.search); }
@@ -63,7 +64,7 @@
 
   /* ---------- semester list ---------- */
   function renderList() {
-    st.sem = null; st.checks = null; st.token++;
+    st.sem = null; st.checks = null; st.token++; st.run = null; genSeq++;
     document.title = 'Семестри — Адмін панель';
     Shell.setTitle('Семестри');
     Shell.setCrumbs(st.semesters.some(function (s) { return s.is_current; })
@@ -125,7 +126,7 @@
     var same = st.sem && st.sem.id === sem.id;
     st.sem = sem; st.view = view;
     var token = ++st.token;
-    if (!same) { st.checks = st.data = st.lessons = st.constraints = null; }
+    if (!same) { st.checks = st.data = st.lessons = st.constraints = null; st.run = null; genSeq++; }
 
     document.title = (sem.name || 'Семестр') + ' — Адмін панель';
     Shell.setTitle(sem.name || 'Без назви');
@@ -137,9 +138,33 @@
       (view === 'calendar'
         ? '<button type="button" class="btn btn-ghost" data-view="overview">' + ic('chevron-left') + 'Огляд</button>'
         : '<button type="button" class="btn btn-ghost" data-view="calendar">' + ic('calendar') + 'Календар</button>') +
-      '<button type="button" class="btn btn-primary' + (st.generating ? ' is-busy' : '') + '" data-generate disabled>' + ic('bolt') + 'Згенерувати</button>');
+      '<span class="sem-gen" id="semGen" hidden><span class="sem-gen-stage" id="semGenStage"></span><span class="progress sm sem-gen-bar"><i id="semGenBar" style="width:0"></i></span></span>' +
+      '<button type="button" class="btn btn-primary' + (st.run ? ' is-busy' : '') + '" data-generate disabled>' + ic('bolt') + 'Згенерувати</button>');
     a.querySelector('[data-view]').addEventListener('click', function (e) { setView(e.currentTarget.getAttribute('data-view')); });
     a.querySelector('[data-generate]').addEventListener('click', askGenerate);
+
+    if (st.run) {
+      paintGenerate();
+    } else {
+      var joinSemId = sem.id;
+      var join = ++genSeq;
+      Generation.active(sem.id).then(function (run) {
+        if (join !== genSeq || !run || st.run || !st.sem || st.sem.id !== joinSemId) return;
+        st.run = run;
+        paintGenerate();
+        Generation.follow(run.id, { onProgress: function (r) {
+          if (join !== genSeq || !st.sem || st.sem.id !== joinSemId) return;
+          st.run = r;
+          paintGenerate();
+        } }).then(function (r) {
+          if (join !== genSeq || !st.sem || st.sem.id !== joinSemId) return;
+          return finishRun(r);
+        }, function (err) {
+          if (join !== genSeq || !st.sem || st.sem.id !== joinSemId) return;
+          failRun(err);
+        });
+      }, function () {});
+    }
 
     page.innerHTML =
       '<div class="danger sem-confirm" id="genConfirm"></div>' +
@@ -214,16 +239,26 @@
     renderSteps();
     renderPreflight();
     renderGroupPlans();
-    var gen = document.querySelector('[data-generate]');
-    if (gen) {
-      var blocked = Checks.isBlocked(st.checks);
-      var blocks = Checks.summary(st.checks).block;
-      gen.disabled = st.generating || blocked;
-      gen.classList.toggle('is-busy', st.generating);
-      gen.title = st.generating ? 'Генерація триває…' : blocks ? 'Спершу усуньте блокери: ' + blocks : '';
-    }
+    paintGenerate();
     var edit = document.querySelector('[data-edit]');
     if (edit && st.lessons) { edit.disabled = false; edit.title = ''; }
+  }
+
+  function paintGenerate() {
+    var gen = document.querySelector('[data-generate]');
+    if (!gen) return;
+    var blocks = Checks.summary(st.checks).block;
+    gen.disabled = !!st.run || !st.checks || !!blocks;
+    gen.classList.toggle('is-busy', !!st.run);
+    gen.title = st.run ? 'Генерація триває…' : !st.checks ? 'Перевірка семестру…' : blocks ? 'Спершу усуньте блокери: ' + blocks : '';
+    var wrap = document.getElementById('semGen');
+    if (!wrap) return;
+    wrap.hidden = !st.run;
+    if (!st.run) return;
+    var stage = document.getElementById('semGenStage');
+    var bar = document.getElementById('semGenBar');
+    if (stage) stage.textContent = Generation.STAGES[st.run.stage] || 'Генерація…';
+    if (bar) bar.style.width = (Number(st.run.progress) || 0) + '%';
   }
 
   function groupStats() {
@@ -352,7 +387,7 @@
   /* ---------- generation ---------- */
   function askGenerate() {
     var btn = document.querySelector('[data-generate]');
-    if (!st.sem || !st.lessons || st.generating || (btn && btn.disabled)) return;
+    if (!st.sem || !st.lessons || st.run || (btn && btn.disabled)) return;
     var L = st.lessons, unlocked = L.total - L.locked;
     var warning = L.total
       ? 'Буде видалено ' + plural(unlocked, 'незаблоковане заняття', 'незаблоковані заняття', 'незаблокованих занять') +
@@ -360,38 +395,69 @@
         (L.locked ? ' Заблоковані заняття (' + L.locked + ') залишаться.' : '')
       : 'Розклад цього семестру буде складено з навчальних планів. Генерація може тривати кілька хвилин.';
     var host = document.getElementById('genConfirm');
+    var opts = Generation.mountOptions(host);
     UI.confirmInline(host, { warning: warning, question: 'Згенерувати розклад для «' + st.sem.name + '»?',
-      yes: 'Так, згенерувати', no: 'Скасувати', onYes: runGenerate });
+      yes: 'Так, згенерувати', no: 'Скасувати', onYes: function () { runGenerate(opts.get()); } });
     host.scrollIntoView({ block: 'nearest' });
   }
 
-  function runGenerate() {
-    var sem = st.sem, btn = document.querySelector('[data-generate]');
-    if (st.generating) return;
-    st.generating = true;
-    if (btn) { btn.disabled = true; btn.classList.add('is-busy'); btn.title = 'Генерація триває…'; }
+  function finishRun(run) {
+    st.run = null;
+    paintGenerate();
+    var result = (run && run.result) || {};
+    var created = Number(result.created) || 0;
+    var unassigned = Number(result.unassigned) || 0;
+    var msg = 'Генерацію завершено: розміщено ' + created + ', не розміщено ' + unassigned;
+    var opt = result.optimisation;
+    if (opt && opt.start && Number(opt.start.total) > 0) {
+      var total = result.metrics ? Number(result.metrics.total) || 0 : 0;
+      var pct = Math.round((1 - total / Number(opt.start.total)) * 100);
+      msg += ', штраф ' + (pct === 0 ? '0 %' : pct < 0 ? '+' + Math.abs(pct) + ' %' : '−' + pct + ' %');
+    }
+    var blocks = (result.issues || []).filter(function (i) { return i && i.severity === 'block'; });
+    if (blocks.length) {
+      msg += '. Причина: ' + (blocks[0].detail || '');
+      if (blocks.length > 1) msg += ' та ще ' + (blocks.length - 1);
+    }
+    UI.toast(msg, {
+      type: (unassigned > 0 || blocks.length) ? 'warn' : 'ok', timeout: 10000,
+      action: { label: 'Відкрити розклад', onClick: function () { location.href = '/admin/schedule/'; } }
+    });
+    return refresh();
+  }
+
+  function failRun(err) {
+    st.run = null;
+    paintGenerate();
+    UI.toast('Помилка генерації: ' + errText(err), { type: 'err', timeout: 8000 });
+  }
+
+  function runGenerate(opts) {
+    if (st.run || !st.sem) return;
+    var join = ++genSeq;
+    var semId = st.sem.id;
+    st.run = { status: 'running', progress: 0, stage: 'snapshot' };
+    paintGenerate();
     UI.toast('Генерація розпочата, зачекайте…', { timeout: 6000 });
-    return apiRequest('/generate-schedule/', 'POST', { semester_id: sem.id }).then(function (data) {
-      if (data && data.success) {
-        var miss = data.failed || data.unassigned || 0;
-        var blocks = (data.issues || []).filter(function (i) { return i && i.severity === 'block'; });
-        var msg = 'Розклад згенеровано! Створено: ' + data.created + (miss ? ', не розміщено: ' + miss : '');
-        if (blocks.length) {
-          msg += '. Причина: ' + (blocks[0].detail || '');
-          if (blocks.length > 1) msg += ' та ще ' + (blocks.length - 1);
-        }
-        UI.toast(msg, { type: (miss || blocks.length) ? 'warn' : 'ok', timeout: 8000 });
-        console.log('Generation Logs:', data.logs);
-      } else {
-        UI.toast('Генерацію не виконано: ' + ((data && data.error) || 'невідома помилка'), { type: 'err', timeout: 8000 });
+    var onProgress = function (run) {
+      if (join !== genSeq || !st.sem || st.sem.id !== semId) return;
+      st.run = run;
+      paintGenerate();
+    };
+    return Generation.start(semId, {
+      mode: opts.mode, timeBudget: opts.timeBudget, onProgress: onProgress,
+      onAttach: function (run) {
+        if (join !== genSeq || !st.sem || st.sem.id !== semId) return;
+        st.run = run;
+        paintGenerate();
+        UI.toast('Генерація вже триває — показуємо її хід', { timeout: 6000 });
       }
+    }).then(function (run) {
+      if (join !== genSeq || !st.sem || st.sem.id !== semId) return;
+      return finishRun(run);
     }, function (err) {
-      UI.toast('Помилка генерації: ' + errText(err), { type: 'err', timeout: 8000 });
-    }).then(function () {
-      st.generating = false;
-      // The button may have been re-rendered meanwhile; paint() restores its state.
-      if (st.checks && st.sem && st.sem.id === sem.id && document.getElementById('semSteps')) paint();
-      if (st.sem && st.sem.id === sem.id) return refresh();
+      if (join !== genSeq || !st.sem || st.sem.id !== semId) return;
+      failRun(err);
     });
   }
 
