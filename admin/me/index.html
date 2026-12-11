@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="/assets/css/base.css?v=27556bf0">
     <link rel="stylesheet" href="/assets/css/components.css?v=19efbef0">
     <link rel="stylesheet" href="/assets/css/shell.css?v=9ff75eef">
-    <link rel="stylesheet" href="/assets/css/pages/me.css?v=5a3fbb01">
+    <link rel="stylesheet" href="/assets/css/pages/me.css?v=6d487e3f">
 </head>
 <body>
     <div id="sidebar-container"></div>
@@ -21,8 +21,11 @@
     <main class="sh-main">
         <div id="me"></div>
         <section class="section" id="me-prefs">
-            <div class="section-title">Мої побажання</div>
-            <p class="muted">Скоро тут можна буде позначити незручний час.</p>
+            <div class="section-title">Мої побажання
+                <select class="select sm" id="me-sem" aria-label="Семестр" disabled></select>
+            </div>
+            <p class="muted sm me-prefs-hint">Небажано — генератор намагатиметься уникати; неможливо — пару не поставлять</p>
+            <div id="me-avail"></div>
         </section>
     </main>
 
@@ -32,6 +35,7 @@
     <script src="/assets/js/icons.js?v=eb6ccbed"></script>
     <script src="/assets/js/shell.js?v=d02dc276"></script>
     <script src="/admin/me/next-lesson.js?v=5d9b1b8d"></script>
-    <script src="me.js?v=a6f76318"></script>
+    <script src="/assets/js/avail-grid.js?v=e964c52b"></script>
+    <script src="me.js?v=c0a22a35"></script>
 </body>
 </html>

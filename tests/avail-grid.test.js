@@ -116,6 +116,51 @@
     }).then(done, function (e) { done(); throw e; });
   });
 
+  // A grid whose queue hands back promises the test settles by hand; counts reload() calls.
+  function manual() {
+    var pending = [], box = document.createElement('div'), reloads = { n: 0 };
+    AvailGrid.mount(box, {
+      teacherId: 7, semId: '3', grid: GRID, constraints: [],
+      queue: function () {
+        var d = {}; d.p = new Promise(function (res, rej) { d.resolve = res; d.reject = rej; });
+        pending.push(d); return d.p;
+      },
+      reload: function () { reloads.n++; }
+    });
+    return {
+      pending: pending, reloads: reloads,
+      click: function (day, p) { box.querySelector('button.c[data-day="' + day + '"][data-p="' + p + '"]').click(); }
+    };
+  }
+
+  test('AvailGrid: a failed write waits for the queued ones, then reloads once', function () {
+    var t = manual();
+    t.click(1, 1);
+    t.click(1, 2);
+    t.pending[0].reject(new Error('boom'));
+    return delay(0).then(function () {
+      assertEqual(t.reloads.n, 0);
+      t.pending[1].resolve();
+      return delay(0);
+    }).then(function () { assertEqual(t.reloads.n, 1); });
+  });
+
+  test('AvailGrid: a single failed write reloads once', function () {
+    var t = manual();
+    t.click(2, 1);
+    t.pending[0].reject(new Error('boom'));
+    return delay(0).then(function () { assertEqual(t.reloads.n, 1); });
+  });
+
+  test('AvailGrid: writes that all succeed do not reload', function () {
+    var t = manual();
+    t.click(1, 1);
+    t.click(2, 2);
+    t.pending[0].resolve();
+    t.pending[1].resolve();
+    return delay(0).then(function () { assertEqual(t.reloads.n, 0); });
+  });
+
   test('AvailGrid: the legend names all four states', function () {
     var t = setup([]);
     var items = Array.prototype.map.call(t.box.querySelectorAll('.legend span'), function (s) { return s.textContent; });

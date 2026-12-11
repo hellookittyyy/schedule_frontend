@@ -55,6 +55,8 @@
     this.queue = opts.queue || function (fn) { return Promise.resolve().then(fn); };
     this.idle = opts.idle || function () { return true; };
     this.reload = opts.reload || function () {};
+    this.inflight = 0; // this grid's queued writes not yet settled
+    this.failed = false;
   }
 
   function mount(box, opts) {
@@ -72,13 +74,18 @@
     return g;
   }
 
+  // Reload after a failure only once all of this grid's writes settle, so it reads fresh rows.
   Grid.prototype.after = function (p) {
     var self = this;
-    return p.then(function () {
-      if (self.idle() && document.contains(self.box)) self.render();
-    }, function () {
-      self.reload();
-    });
+    this.inflight++;
+    function settled(ok) {
+      self.inflight--;
+      if (!ok) self.failed = true;
+      if (self.inflight > 0) return;
+      if (self.failed) { self.failed = false; self.reload(); }
+      else if (self.idle() && document.contains(self.box)) self.render();
+    }
+    return p.then(function () { settled(true); }, function () { settled(false); });
   };
 
   Grid.prototype.onClick = function (e) {
