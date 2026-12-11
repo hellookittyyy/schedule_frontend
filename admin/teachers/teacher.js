@@ -5,13 +5,9 @@
   var esc = UI.escapeHtml;
   function ic(name, size) { return Icons.svg(name, { size: size || 16 }); }
 
-  var DAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
-  var DAY_FULL = ['Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П’ятниця', 'Субота', 'Неділя'];
-
   var allSubjects = [];
   var semesters = [];
   var semId = null;
-  var gridCache = {}; // semester id -> Promise<{days, periods}>
   var md;
 
   var plural = UI.pluralForm;
@@ -45,7 +41,7 @@
       var semOptions = semesters.map(function (s) {
         return '<option value="' + esc(s.id) + '"' + (String(s.id) === String(semId) ? ' selected' : '') + '>' + esc(s.name) + '</option>';
       }).join('');
-      h = '<div class="section"><div class="section-title">Доступність <span class="muted sm">клік по клітинці — недоступна пара, по дню — вихідний</span>' +
+      h = '<div class="section"><div class="section-title">Доступність <span class="muted sm">клік по клітинці: небажано → неможливо → вільно; по дню — вихідний</span>' +
           '<select class="select sm" id="t-sem" aria-label="Семестр">' + semOptions + '</select></div>' +
           '<div id="t-avail"></div></div>' +
         '<div class="section"><div class="section-title">Веде в групах <span class="muted sm" id="t-groups-sem"></span></div>' +
@@ -347,30 +343,6 @@
     }, function () {});
   }
 
-  /* ---------- semester grid: days × periods from the semester's timeslots ---------- */
-  function semesterGrid(id) {
-    if (!gridCache[id]) {
-      gridCache[id] = apiRequest('/timeslots/?semester=' + encodeURIComponent(id)).then(function (slots) {
-        slots = (slots && slots.results) || slots || [];
-        var per = {}, sunday = false;
-        slots.forEach(function (s) {
-          if (Number(s.day_of_week) === 7) sunday = true;
-          var n = Number(s.period_number);
-          if (!per[n]) per[n] = { n: n, start: String(s.start_time || '').slice(0, 5), end: String(s.end_time || '').slice(0, 5) };
-        });
-        var periods = Object.keys(per).map(function (k) { return per[k]; }).sort(function (a, b) { return a.n - b.n; });
-        if (!periods.length) {
-          var sem = semesters.find(function (x) { return String(x.id) === String(id); });
-          var ts = (sem && sem.configuration && sem.configuration.time_schedule) || [];
-          periods = ts.map(function (p, i) { return { n: i + 1, start: String(p[0] || ''), end: String(p[1] || '') }; });
-        }
-        return { days: sunday ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6], periods: periods };
-      });
-      gridCache[id].catch(function () { delete gridCache[id]; });
-    }
-    return gridCache[id];
-  }
-
   function loadSemesterParts(t, ctx) {
     var sid = semId;
     var sub = ctx.el.querySelector('#t-groups-sem');
@@ -385,147 +357,19 @@
     if (!box) return;
     UI.state(box, 'loading');
     ctx.load(Promise.all([
-      semesterGrid(sid),
+      AvailGrid.semesterGrid(sid, semesters),
       apiRequest('/semester_constraints/?semester=' + encodeURIComponent(sid) + '&teacher=' + t.id + '&is_active=true')
     ])).then(function (r) {
       var cons = (r[1] && r[1].results) || r[1] || [];
-      new AvailGrid(box, t, sid, r[0], cons, ctx);
+      AvailGrid.mount(box, {
+        teacherId: t.id, semId: sid, grid: r[0], constraints: cons, queue: ctx.queue,
+        idle: function () { return ctx.pending === 0 && ctx.alive(); },
+        reload: function () { if (ctx.alive()) loadAvailability(t, ctx, sid); }
+      });
     }, function (err) {
       UI.state(box, 'error', { text: errText(err, 'Не вдалося завантажити доступність'), actionLabel: 'Спробувати ще', onAction: function () { loadAvailability(t, ctx, sid); } });
     });
   }
-
-  function AvailGrid(box, t, sid, grid, cons, ctx) {
-    this.box = box; this.t = t; this.sid = sid; this.grid = grid; this.cons = cons; this.ctx = ctx;
-    if (!grid.periods.length) {
-      UI.state(box, 'empty', { text: 'У семестрі ще немає розкладу дзвінків' });
-      return;
-    }
-    this.render();
-    box._grid = this; // one listener per box; a reload replaces the grid it talks to
-    if (box._gridWired) return;
-    box._gridWired = true;
-    box.addEventListener('click', function (e) {
-      var self = box._grid;
-      if (!self) return;
-      var c = e.target.closest('button.c[data-day]');
-      var h = e.target.closest('button.hd[data-day]');
-      if (c) {
-        var on = !c.classList.contains('off');
-        c.classList.toggle('off', on); c.setAttribute('aria-pressed', String(on));
-        self.ctx.queue(function () { return self.setBlocked(Number(c.dataset.day), Number(c.dataset.p), on); },
-          { errorText: 'Не вдалося зберегти доступність' }).then(function () {
-            if (self.ctx.pending === 0 && self.ctx.alive() && document.contains(self.box)) self.render();
-          }, function () {
-            if (self.ctx.alive()) loadAvailability(self.t, self.ctx, self.sid);
-          });
-      } else if (h) {
-        var off = !h.classList.contains('is-off');
-        h.classList.toggle('is-off', off); h.setAttribute('aria-pressed', String(off));
-        self.ctx.queue(function () { return self.setDayOff(Number(h.dataset.day), off); },
-          { errorText: 'Не вдалося зберегти доступність' }).then(function () {
-            if (self.ctx.pending === 0 && self.ctx.alive() && document.contains(self.box)) self.render();
-          }, function () {
-            if (self.ctx.alive()) loadAvailability(self.t, self.ctx, self.sid);
-          });
-      }
-    });
-  }
-  AvailGrid.prototype.of = function (type) {
-    return this.cons.filter(function (c) { return c.configuration && c.configuration.type === type; });
-  };
-  AvailGrid.prototype.isBlocked = function (day, p) {
-    return this.of('time_block').some(function (c) {
-      var v = (c.configuration.value || {})[String(day)] || [];
-      return v.map(Number).indexOf(p) >= 0;
-    });
-  };
-  AvailGrid.prototype.isDayOff = function (day) {
-    return this.of('day_off').some(function (c) { return (c.configuration.days || []).map(Number).indexOf(day) >= 0; });
-  };
-  AvailGrid.prototype.render = function () {
-    var self = this, g = this.grid;
-    var h = '<span></span>' + g.days.map(function (d) {
-      var off = self.isDayOff(d);
-      return '<button type="button" class="hd' + (off ? ' is-off' : '') + '" data-day="' + d + '" aria-pressed="' + off + '" title="' +
-        DAY_FULL[d - 1] + (off ? ': вихідний — натисніть, щоб скасувати' : ': зробити вихідним') + '">' + DAY_SHORT[d - 1] + '</button>';
-    }).join('');
-    g.periods.forEach(function (p) {
-      var time = p.start ? p.start + (p.end ? '–' + p.end : '') : '';
-      h += '<span class="hd tm" title="' + p.n + ' пара' + (time ? ', ' + time : '') + '">' + esc(p.start || p.n) + '</span>';
-      g.days.forEach(function (d) {
-        var label = DAY_FULL[d - 1] + ', ' + p.n + ' пара';
-        if (self.isDayOff(d)) {
-          h += '<button type="button" class="c block" disabled aria-label="' + label + ': вихідний день"></button>';
-        } else {
-          var b = self.isBlocked(d, p.n);
-          h += '<button type="button" class="c' + (b ? ' off' : '') + '" data-day="' + d + '" data-p="' + p.n + '" aria-pressed="' + b + '" aria-label="' + label + ': недоступний"></button>';
-        }
-      });
-    });
-    this.box.innerHTML = '<div class="avail" style="--days:' + g.days.length + '">' + h + '</div>' +
-      '<div class="legend"><span><i class="free"></i>доступний</span><span><i class="off"></i>недоступний</span><span><i class="block"></i>вихідний день</span></div>';
-  };
-  AvailGrid.prototype.replace = function (old, fresh) {
-    var i = this.cons.indexOf(old);
-    if (fresh) { if (i >= 0) this.cons[i] = fresh; else this.cons.push(fresh); }
-    else if (i >= 0) this.cons.splice(i, 1);
-  };
-  // Same shape as admin/constraints (the API validates the entity even on partial updates).
-  AvailGrid.prototype.payload = function (configuration, active) {
-    return { semester: Number(this.sid), teacher: this.t.id, group: null, stream: null, room: null, configuration: configuration, is_active: active };
-  };
-  AvailGrid.prototype.post = function (configuration) {
-    var self = this;
-    return apiRequest('/semester_constraints/', 'POST', this.payload(configuration, true))
-      .then(function (c) { self.replace(null, c); });
-  };
-  // Write a new configuration; an emptied rule is deleted instead of kept empty.
-  AvailGrid.prototype.write = function (c, configuration, empty) {
-    var self = this;
-    if (empty) return apiRequest('/semester_constraints/' + c.id + '/', 'DELETE').then(function () { self.replace(c, null); });
-    return apiRequest('/semester_constraints/' + c.id + '/', 'PUT', this.payload(configuration, c.is_active !== false))
-      .then(function (fresh) { self.replace(c, fresh); });
-  };
-  AvailGrid.prototype.setBlocked = function (day, p, on) {
-    var self = this, key = String(day);
-    if (on === this.isBlocked(day, p)) return Promise.resolve();
-    var tbs = this.of('time_block');
-    if (on) {
-      if (!tbs.length) { var v = {}; v[key] = [p]; return this.post({ type: 'time_block', value: v }); }
-      var val = JSON.parse(JSON.stringify(tbs[0].configuration.value || {}));
-      val[key] = (val[key] || []).map(Number).concat([p]).sort(function (a, b) { return a - b; });
-      return this.write(tbs[0], { type: 'time_block', value: val }, false);
-    }
-    return tbs.reduce(function (pr, c) {
-      return pr.then(function () {
-        var val = JSON.parse(JSON.stringify(c.configuration.value || {}));
-        var arr = (val[key] || []).map(Number);
-        if (arr.indexOf(p) < 0) return;
-        arr = arr.filter(function (x) { return x !== p; });
-        if (arr.length) val[key] = arr; else delete val[key];
-        return self.write(c, { type: 'time_block', value: val }, !Object.keys(val).length);
-      });
-    }, Promise.resolve());
-  };
-  AvailGrid.prototype.setDayOff = function (day, on) {
-    var self = this;
-    if (on === this.isDayOff(day)) return Promise.resolve();
-    var dos = this.of('day_off');
-    if (on) {
-      if (!dos.length) return this.post({ type: 'day_off', days: [day] });
-      var days = (dos[0].configuration.days || []).map(Number).concat([day]).sort(function (a, b) { return a - b; });
-      return this.write(dos[0], { type: 'day_off', days: days }, false);
-    }
-    return dos.reduce(function (pr, c) {
-      return pr.then(function () {
-        var days = (c.configuration.days || []).map(Number);
-        if (days.indexOf(day) < 0) return;
-        days = days.filter(function (x) { return x !== day; });
-        return self.write(c, { type: 'day_off', days: days }, !days.length);
-      });
-    }, Promise.resolve());
-  };
 
   /* ---------- groups / streams taught in the semester (study plans) ---------- */
   function loadGroups(t, ctx, sid) {

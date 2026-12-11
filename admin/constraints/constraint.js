@@ -19,6 +19,7 @@
   var TYPES = [
     { id: 'day_off', label: 'Вихідний день', hint: 'Цілі дні без занять', icon: 'ban', c: '--c5' },
     { id: 'time_block', label: 'Матриця часу', hint: 'Заборонені пари по днях', icon: 'grid', c: '--c2' },
+    { id: 'unwanted_time', label: 'Небажаний час', hint: 'Пари, яких викладач хоче уникати', icon: 'grid', c: '--c4', teacherOnly: true },
     { id: 'max_daily_lessons', label: 'Макс. пар на день', hint: 'Ліміт занять за день', icon: 'sliders', c: '--c1' },
     { id: 'sequential_lessons', label: 'Ланцюжок пар', hint: 'Один план іде після іншого', icon: 'link', c: '--c3', global: true }
   ];
@@ -38,7 +39,14 @@
   function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
   function catById(id) { return CATS.find(function (c) { return c.id === id; }) || null; }
   function typeById(id) { return TYPES.find(function (t) { return t.id === id; }) || null; }
-  function typesFor(cat) { return TYPES.filter(function (t) { return cat === 'global' ? t.global : !t.global; }); }
+  function typesFor(cat) {
+    return TYPES.filter(function (t) {
+      if (cat === 'global') return !!t.global;
+      return !t.global && (!t.teacherOnly || cat === 'teacher');
+    });
+  }
+  // Both grid types store {"<weekday>": [periods]} and share one editor.
+  function isGridType(type) { return type === 'time_block' || type === 'unwanted_time'; }
   function semName(id) {
     var s = semesters.find(function (x) { return String(x.id) === String(id); });
     return s ? s.name : '';
@@ -92,11 +100,12 @@
       var days = (cfg.days || []).map(Number).sort(function (a, b) { return a - b; });
       return days.length ? 'вихідний у ' + days.map(function (d) { return DAY_SHORT[d - 1] || d; }).join(', ') : 'вихідні дні не обрано';
     }
-    if (type === 'time_block') {
+    if (isGridType(type)) {
       var v = cfg.value || {};
       var parts = Object.keys(v).filter(function (k) { return (v[k] || []).length; })
         .sort(function (a, b) { return a - b; })
         .map(function (k) { return (DAY_SHORT[k - 1] || k) + ', ' + ranges(v[k]) + ' пара'; });
+      if (type === 'unwanted_time') return parts.length ? 'небажано у ' + parts.join('; ') : 'небажані пари не обрано';
       if (!parts.length) return 'заборонені пари не обрано';
       return (cat === 'teacher' ? 'не працює у ' : 'без занять у ') + parts.join('; ');
     }
@@ -164,7 +173,7 @@
   /* ---------- detail: working state ---------- */
   function defaultCfg(type) {
     if (type === 'day_off') return { type: type, days: [] };
-    if (type === 'time_block') return { type: type, value: {} };
+    if (isGridType(type)) return { type: type, value: {} };
     if (type === 'max_daily_lessons') return { type: type, value: 4 };
     if (type === 'sequential_lessons') return { type: type, value: { time_gap: 1 } };
     return null;
@@ -186,7 +195,7 @@
     if (w.cat !== 'global' && !w.entity) return 'Оберіть ' + catById(w.cat).pick;
     if (!w.type || !w.cfg) return 'Оберіть тип обмеження';
     if (w.type === 'day_off' && !(w.cfg.days || []).length) return 'Позначте хоча б один день';
-    if (w.type === 'time_block' && !Object.keys(w.cfg.value || {}).some(function (k) { return (w.cfg.value[k] || []).length; })) return 'Позначте хоча б одну пару';
+    if (isGridType(w.type) && !Object.keys(w.cfg.value || {}).some(function (k) { return (w.cfg.value[k] || []).length; })) return 'Позначте хоча б одну пару';
     if (w.type === 'max_daily_lessons' && !(Number(w.cfg.value) >= 1)) return 'Вкажіть ліміт пар';
     if (w.type === 'sequential_lessons' && !(w.cfg.value && w.cfg.value.leader_plan_id && w.cfg.value.follower_plan_id)) return 'Оберіть обидва навчальні плани';
     return '';
@@ -201,7 +210,7 @@
       delete w.cfg.value._snapshot_follower;
     }
   }
-  window.ConstraintRules = { changeSemester: changeSemester };
+  window.ConstraintRules = { changeSemester: changeSemester, typesFor: typesFor, summary: summary, defaultCfg: defaultCfg };
 
   function payloadOf(w) {
     return {
@@ -258,6 +267,7 @@
       if (cat === 'global') {
         if (w.type !== 'sequential_lessons') { w.type = 'sequential_lessons'; w.cfg = defaultCfg(w.type); }
       } else if (w.type === 'sequential_lessons') { w.type = null; w.cfg = null; }
+      else if (w.type && !typesFor(cat).some(function (t) { return t.id === w.type; })) { w.type = null; w.cfg = null; }
       paintCats(ctx); paintEntity(ctx); paintTypes(ctx); paintEditor(ctx);
       commit(ctx);
       var inp = el.querySelector('#cn-ent');
@@ -411,13 +421,14 @@
     el.querySelector('#cn-editor-title').innerHTML = t ? esc(t.label) + ' <span class="muted sm">' + esc(editorHint(w)) + '</span>' : 'Параметри';
     if (w.type === 'day_off') return editDayOff(ctx, box);
     if (w.type === 'max_daily_lessons') return editMax(ctx, box);
-    if (w.type === 'time_block') return editTimeBlock(ctx, box);
+    if (isGridType(w.type)) return editTimeBlock(ctx, box);
     if (w.type === 'sequential_lessons') return editSequential(ctx, box);
     box.innerHTML = '<pre class="cn-raw">' + esc(JSON.stringify(w.cfg, null, 2)) + '</pre>';
   }
   function editorHint(w) {
     if (w.type === 'day_off') return 'дні без жодних занять';
     if (w.type === 'time_block') return 'клік по клітинці — заборонена пара, по дню — увесь день';
+    if (w.type === 'unwanted_time') return 'клік по клітинці — небажана пара, по дню — увесь день';
     if (w.type === 'max_daily_lessons') return 'скільки пар максимум за один день';
     if (w.type === 'sequential_lessons') return 'залежний план ставиться після опорного';
     return '';
@@ -470,10 +481,12 @@
   }
 
   function editTimeBlock(ctx, box) {
-    var w = ctx.w, sid = w.semester;
+    var w = ctx.w, sid = w.semester, type = w.type;
+    var soft = type === 'unwanted_time';
+    var word = soft ? 'небажана' : 'заборонена', mark = soft ? 'block' : 'off';
     UI.state(box, 'loading');
     ctx.load(semesterGrid(sid)).then(function (g) {
-      if (w.type !== 'time_block' || w.semester !== sid) return;
+      if (w.type !== type || w.semester !== sid) return;
       var v = w.cfg.value || (w.cfg.value = {});
       // Keep periods/days stored in the value even if the semester grid lacks them.
       var days = g.days.slice(), pers = g.periods.slice();
@@ -493,19 +506,19 @@
         var h = '<span></span>' + days.map(function (d) {
           var all = pers.every(function (p) { return blocked(d, p.n); });
           return '<button type="button" class="hd" data-day="' + d + '" aria-pressed="' + all + '" title="' + DAY_FULL[d - 1] +
-            (all ? ': дозволити всі пари' : ': заборонити всі пари') + '">' + DAY_CAP[d - 1] + '</button>';
+            (all ? (soft ? ': зняти позначку з усіх пар' : ': дозволити всі пари') : (soft ? ': позначити всі пари небажаними' : ': заборонити всі пари')) + '">' + DAY_CAP[d - 1] + '</button>';
         }).join('');
         pers.forEach(function (p) {
           var time = p.start ? p.start + (p.end ? '–' + p.end : '') : '';
           h += '<span class="hd tm" title="' + p.n + ' пара' + (time ? ', ' + time : '') + '">' + esc(p.start || p.n + ' п.') + '</span>';
           days.forEach(function (d) {
             var b = blocked(d, p.n);
-            h += '<button type="button" class="c' + (b ? ' off' : '') + '" data-day="' + d + '" data-p="' + p.n + '" aria-pressed="' + b + '" aria-label="' +
-              DAY_FULL[d - 1] + ', ' + p.n + ' пара: заборонена"></button>';
+            h += '<button type="button" class="c' + (b ? ' ' + mark : '') + '" data-day="' + d + '" data-p="' + p.n + '" aria-pressed="' + b + '" aria-label="' +
+              DAY_FULL[d - 1] + ', ' + p.n + ' пара: ' + word + '"></button>';
           });
         });
         box.innerHTML = '<div class="avail" style="--days:' + days.length + '">' + h + '</div>' +
-          '<div class="legend"><span><i class="free"></i>дозволена</span><span><i class="off"></i>заборонена</span></div>';
+          '<div class="legend"><span><i class="free"></i>' + (soft ? 'звичайна' : 'дозволена') + '</span><span><i class="' + mark + '"></i>' + word + '</span></div>';
       }
       function set(d, p, on) {
         var k = String(d), arr = (v[k] || []).map(Number).filter(function (x) { return x !== p; });
