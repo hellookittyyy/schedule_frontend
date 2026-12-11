@@ -258,6 +258,7 @@ tr:hover .row-actions,tr:focus-within .row-actions{opacity:1}
 .avail .c:hover{border-color:var(--faint)}
 .avail .c.off,.legend i.off{background:repeating-linear-gradient(135deg,var(--line) 0 3px,var(--surface) 3px 7px)}
 .avail .c.block,.legend i.block{background:color-mix(in srgb,var(--high) 18%,var(--surface));border-color:color-mix(in srgb,var(--high) 40%,var(--line))}
+.avail .c.soft,.legend i.soft{background:color-mix(in srgb,var(--mid) 22%,var(--surface));border-color:color-mix(in srgb,var(--mid) 50%,var(--line))}
 .legend i.free{background:var(--surface-2)}
 .avail.ro .c,.avail .c:disabled{cursor:default}
 .avail button.c{padding:0;font:inherit;width:100%}

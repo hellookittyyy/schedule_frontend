@@ -1,5 +1,6 @@
 /* Teacher availability grid (days × periods) over the teacher's semester constraints:
-   `time_block` (unavailable periods) and `day_off` (whole days).
+   `unwanted_time` (soft: the generator tries to avoid these periods), `time_block` (hard: never
+   scheduled) and `day_off` (whole days). A cell click cycles free → unwanted → blocked → free.
    Shared by the admin teacher page and the teacher cabinet. Classic script: window.AvailGrid.
      AvailGrid.semesterGrid(semId, semesters) -> Promise<{days, periods}>
      AvailGrid.mount(box, {teacherId, semId, grid, constraints, queue, idle, reload})
@@ -11,6 +12,13 @@
   var DAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
   var DAY_FULL = ['Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П’ятниця', 'Субота', 'Неділя'];
   function esc(s) { return UI.escapeHtml(s); }
+
+  // Cell states: CSS class and the name read out in the cell's aria-label.
+  var STATES = { free: { cls: '', name: 'вільно' }, soft: { cls: 'soft', name: 'небажано' }, off: { cls: 'off', name: 'неможливо' } };
+  var NEXT = { free: 'soft', soft: 'off', off: 'free' };
+  function cellAttrs(state, label) {
+    return 'class="c' + (STATES[state].cls ? ' ' + STATES[state].cls : '') + '" data-state="' + state + '" aria-label="' + label + ': ' + STATES[state].name + '"';
+  }
 
   /* ---------- semester grid: days × periods from the semester's timeslots ---------- */
   var gridCache = {}; // semester id -> Promise<{days, periods}>
@@ -79,9 +87,12 @@
     var h = e.target.closest('button.hd[data-day]');
     if (c) {
       var day = Number(c.dataset.day), p = Number(c.dataset.p);
-      var on = !c.classList.contains('off');
-      c.classList.toggle('off', on); c.setAttribute('aria-pressed', String(on));
-      return this.after(this.queue(function () { return self.setBlocked(day, p, on); },
+      var next = NEXT[c.dataset.state] || 'soft';
+      var label = String(c.getAttribute('aria-label') || '').replace(/: [^:]*$/, '');
+      c.className = 'c' + (STATES[next].cls ? ' ' + STATES[next].cls : '');
+      c.dataset.state = next;
+      c.setAttribute('aria-label', label + ': ' + STATES[next].name);
+      return this.after(this.queue(function () { return self.setState(day, p, next); },
         { errorText: 'Не вдалося зберегти доступність' }));
     }
     if (h) {
@@ -103,6 +114,11 @@
     });
   };
   Grid.prototype.isBlocked = function (day, p) { return this.has('time_block', day, p); };
+  Grid.prototype.isUnwanted = function (day, p) { return this.has('unwanted_time', day, p); };
+  // A cell found in both lists (edited elsewhere) shows as blocked: the hard rule wins.
+  Grid.prototype.stateOf = function (day, p) {
+    return this.isBlocked(day, p) ? 'off' : this.isUnwanted(day, p) ? 'soft' : 'free';
+  };
   Grid.prototype.isDayOff = function (day) {
     return this.of('day_off').some(function (c) { return (c.configuration.days || []).map(Number).indexOf(day) >= 0; });
   };
@@ -122,13 +138,13 @@
         if (self.isDayOff(d)) {
           h += '<button type="button" class="c block" disabled aria-label="' + label + ': вихідний день"></button>';
         } else {
-          var b = self.isBlocked(d, p.n);
-          h += '<button type="button" class="c' + (b ? ' off' : '') + '" data-day="' + d + '" data-p="' + p.n + '" aria-pressed="' + b + '" aria-label="' + label + ': недоступний"></button>';
+          h += '<button type="button" ' + cellAttrs(self.stateOf(d, p.n), label) + ' data-day="' + d + '" data-p="' + p.n + '"></button>';
         }
       });
     });
     this.box.innerHTML = '<div class="avail" style="--days:' + g.days.length + '">' + h + '</div>' +
-      '<div class="legend"><span><i class="free"></i>доступний</span><span><i class="off"></i>недоступний</span><span><i class="block"></i>вихідний день</span></div>';
+      '<div class="legend"><span><i class="free"></i>доступний</span><span><i class="soft"></i>небажано</span>' +
+      '<span><i class="off"></i>неможливо</span><span><i class="block"></i>вихідний</span></div>';
   };
 
   /* ---------- writes ---------- */
@@ -176,6 +192,15 @@
     }, Promise.resolve());
   };
   Grid.prototype.setBlocked = function (day, p, on) { return this.setCell('time_block', day, p, on); };
+  Grid.prototype.setUnwanted = function (day, p, on) { return this.setCell('unwanted_time', day, p, on); };
+  // Move a cell to `state`, removing it from the other list first so the two lists stay disjoint.
+  Grid.prototype.setState = function (day, p, state) {
+    var self = this;
+    var hard = state === 'off', soft = state === 'soft';
+    var first = hard ? function () { return self.setUnwanted(day, p, false); } : function () { return self.setBlocked(day, p, false); };
+    var second = hard ? function () { return self.setBlocked(day, p, true); } : function () { return self.setUnwanted(day, p, soft); };
+    return first().then(second);
+  };
   Grid.prototype.setDayOff = function (day, on) {
     var self = this;
     if (on === this.isDayOff(day)) return Promise.resolve();

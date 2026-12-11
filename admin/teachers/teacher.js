@@ -41,7 +41,7 @@
       var semOptions = semesters.map(function (s) {
         return '<option value="' + esc(s.id) + '"' + (String(s.id) === String(semId) ? ' selected' : '') + '>' + esc(s.name) + '</option>';
       }).join('');
-      h = '<div class="section"><div class="section-title">Доступність <span class="muted sm">клік по клітинці — недоступна пара, по дню — вихідний</span>' +
+      h = '<div class="section"><div class="section-title">Доступність <span class="muted sm">клік по клітинці: небажано → неможливо → вільно; по дню — вихідний</span>' +
           '<select class="select sm" id="t-sem" aria-label="Семестр">' + semOptions + '</select></div>' +
           '<div id="t-avail"></div></div>' +
         '<div class="section"><div class="section-title">Веде в групах <span class="muted sm" id="t-groups-sem"></span></div>' +
