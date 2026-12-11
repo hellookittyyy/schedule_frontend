@@ -175,6 +175,7 @@
     var obj = src.filter(function (x) { return String(x.id) === String(id); })[0];
     if (!obj) { showIntro(type === 'g' ? 'Групу не знайдено' : 'Викладача не знайдено', true); return; }
     cur = { type: type, id: obj.id, name: obj.name, obj: obj };
+    closeSub();
     if (history === 'push') window.history.pushState({}, '', urlFor(type, obj.id));
     else if (history === 'replace') window.history.replaceState({}, '', urlFor(type, obj.id));
     q.value = obj.name;
@@ -193,6 +194,7 @@
 
   function showIntro(text, isErr) {
     cur = null;
+    closeSub();
     $('schedule').hidden = true; $('shareBtn').hidden = true; $('intro').hidden = false;
     document.title = 'Розклад занять';
     UI.state($('intro'), isErr ? 'error' : 'empty', { text: text });
@@ -467,6 +469,25 @@
     UI.toast('Файл календаря для тижня завантажено', { type: 'ok' });
   });
 
+  /* ---------- semester subscription ---------- */
+  function feedUrl() { return Api.BASE + '/ical/' + (cur.type === 'g' ? 'group' : 'teacher') + '/' + encodeURIComponent(cur.id) + '.ics'; }
+  function webcalUrl() { return feedUrl().replace(/^https?:/, 'webcal:'); }
+  function closeSub() { $('subPanel').hidden = true; $('subBtn').setAttribute('aria-expanded', 'false'); }
+  $('subBtn').addEventListener('click', function () {
+    if (!cur) return;
+    if (!$('subPanel').hidden) { closeSub(); return; }
+    $('subUrl').value = feedUrl();
+    $('subOpen').href = webcalUrl();
+    $('subPanel').hidden = false;
+    $('subBtn').setAttribute('aria-expanded', 'true');
+  });
+  $('subUrl').addEventListener('focus', function () { this.select(); });
+  $('subCopy').addEventListener('click', function () {
+    var input = $('subUrl');
+    copyText(input.value).then(function () { UI.toast('Посилання скопійовано', { type: 'ok' }); })
+      .catch(function () { input.focus(); input.select(); UI.toast('Скопіюйте посилання вручну'); });
+  });
+
   /* ---------- static bits + init ---------- */
   function themeIcon() { $('themeBtn').innerHTML = ic(window.Theme && Theme.get() === 'dark' ? 'sun' : 'moon', 16); }
   $('themeBtn').addEventListener('click', function () { Theme.toggle(); themeIcon(); });
@@ -476,6 +497,7 @@
   $('prevWeek').innerHTML = ic('chevron-left', 16);
   $('nextWeek').innerHTML = ic('chevron-right', 16);
   $('icsBtn').innerHTML = ic('calendar', 16) + 'Додати тиждень у календар (.ics)';
+  $('subBtn').innerHTML = ic('calendar', 16) + 'Підписатися на семестр';
 
   UI.state($('intro'), 'loading');
   Promise.all([apiRequest('/groups/'), apiRequest('/teachers/'),
