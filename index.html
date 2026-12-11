@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/assets/css/tokens.css?v=9b325578">
     <link rel="stylesheet" href="/assets/css/base.css?v=27556bf0">
     <link rel="stylesheet" href="/assets/css/components.css?v=5bbfd7ff">
-    <link rel="stylesheet" href="/assets/css/pages/public.css?v=b3ac245b">
+    <link rel="stylesheet" href="/assets/css/pages/public.css?v=a62f5ef5">
 </head>
 
 <body>
@@ -83,6 +83,16 @@
 
                     <div class="pub-foot">
                         <button type="button" class="btn btn-ghost" id="icsBtn"></button>
+                        <button type="button" class="btn btn-ghost" id="subBtn" aria-expanded="false" aria-controls="subPanel"></button>
+                    </div>
+                    <div class="card pub-sub" id="subPanel" hidden>
+                        <label class="pub-sub-label" for="subUrl">Посилання для підписки на весь семестр</label>
+                        <div class="pub-sub-row">
+                            <input type="text" class="input" id="subUrl" readonly>
+                            <button type="button" class="btn btn-sm" id="subCopy">Копіювати</button>
+                            <a class="btn btn-sm btn-ghost" id="subOpen" href="#">Відкрити в календарі</a>
+                        </div>
+                        <p class="pub-sub-hint">Google Календар: Інші календарі → + → За URL</p>
                     </div>
                 </div>
             </div>
@@ -92,7 +102,7 @@
     <script src="/assets/js/api.js?v=8b20a9df"></script>
     <script src="/assets/js/ui.js?v=d495842a"></script>
     <script src="/assets/js/icons.js?v=eb6ccbed"></script>
-    <script src="/js/public.js?v=f64d3f8c"></script>
+    <script src="/js/public.js?v=60cc2788"></script>
 </body>
 
 </html>
