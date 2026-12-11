@@ -1,8 +1,37 @@
-/* Мій кабінет (plan 0009 T3): the teacher's week of lessons. Needs auth.js, api.js, ui.js, icons.js, shell.js. */
+/* Мій кабінет (plan 0009 T3, 0010 T3): week of lessons and preference grid. Needs auth, api, ui, icons, shell, avail-grid. */
 (function () {
   'use strict';
 
-  if (Auth.role() !== 'teacher' || Auth.teacherId() == null) return;
+  // Semesters list (array or paginated), the current one first.
+  function orderSemesters(data) {
+    var list = (data && data.results) || data || [];
+    return list.filter(function (s) { return s.is_current; })
+      .concat(list.filter(function (s) { return !s.is_current; }));
+  }
+
+  // Serial write queue for AvailGrid: a failed write calls onError and does not block the next one.
+  function serialQueue(onError) {
+    var chain = Promise.resolve();
+    var q = { pending: 0 };
+    q.run = function (fn, opts) {
+      q.pending++;
+      var p = chain.then(function () { return fn(); });
+      chain = p.catch(function () {});
+      return p.then(function (v) {
+        q.pending--;
+        return v;
+      }, function (err) {
+        q.pending--;
+        if (onError) onError(err, opts || {});
+        throw err;
+      });
+    };
+    return q;
+  }
+
+  window.MePrefs = { orderSemesters: orderSemesters, serialQueue: serialQueue };
+
+  if (!document.getElementById('me') || Auth.role() !== 'teacher' || Auth.teacherId() == null) return;
   Shell.setTitle('Мій кабінет');
 
   var esc = UI.escapeHtml;
@@ -212,7 +241,62 @@
     load();
   });
 
+  /* ---------- Мої побажання: the availability grid for a semester ---------- */
+  var semSel = document.getElementById('me-sem');
+  var availBox = document.getElementById('me-avail');
+  var semList = [];
+  var availReq = 0;
+  var writes = serialQueue(function (err, o) {
+    UI.toast(UI.errorText(err, o.errorText || 'Не вдалося зберегти'), { type: 'err' });
+  });
+
+  function loadAvail() {
+    var sid = semSel.value;
+    if (!sid) return;
+    var mine = ++availReq;
+    UI.state(availBox, 'loading');
+    Promise.all([
+      AvailGrid.semesterGrid(sid, semList),
+      apiRequest('/semester_constraints/?semester=' + encodeURIComponent(sid) + '&teacher=' + encodeURIComponent(String(id)) + '&is_active=true')
+    ]).then(function (r) {
+      if (mine !== availReq) return;
+      AvailGrid.mount(availBox, {
+        teacherId: id, semId: sid, grid: r[0], constraints: (r[1] && r[1].results) || r[1] || [],
+        queue: writes.run,
+        idle: function () { return writes.pending === 0 && mine === availReq; },
+        reload: function () { if (mine === availReq) loadAvail(); }
+      });
+    }, function (err) {
+      if (mine !== availReq) return;
+      UI.state(availBox, 'error', { text: UI.errorText(err, 'Не вдалося завантажити побажання'), actionLabel: 'Спробувати ще', onAction: loadAvail });
+    });
+  }
+
+  function loadSemesters() {
+    UI.state(availBox, 'loading');
+    apiRequest('/semesters/').then(function (data) {
+      semList = orderSemesters(data);
+      if (!semList.length) {
+        semSel.hidden = true;
+        UI.state(availBox, 'empty', { text: 'Семестрів ще немає' });
+        return;
+      }
+      semSel.innerHTML = semList.map(function (s) {
+        return '<option value="' + esc(String(s.id)) + '">' + esc(String(s.name || '')) + '</option>';
+      }).join('');
+      semSel.value = String(semList[0].id);
+      semSel.disabled = false;
+      loadAvail();
+    }, function (err) {
+      UI.state(availBox, 'error', { text: UI.errorText(err, 'Не вдалося завантажити семестри'), actionLabel: 'Спробувати ще', onAction: loadSemesters });
+    });
+  }
+
   syncBar();
   load();
   loadNext();
+  if (semSel && availBox) {
+    semSel.addEventListener('change', loadAvail);
+    loadSemesters();
+  }
 })();
