@@ -68,11 +68,14 @@ def main() -> int:
     url = f"http://127.0.0.1:{port}/tests/"
     print(f"Testing {url}")
 
+    # The server logs every request to stderr. A pipe nobody reads while Chrome runs fills up
+    # (about 4 KB on Windows) and blocks the server, so the log goes to a temp file instead.
+    log = tempfile.TemporaryFile()
     proc = subprocess.Popen(
         [sys.executable, str(ROOT / "scripts" / "dev-server.py"), str(port)],
         cwd=str(ROOT),
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
+        stderr=log,
     )
     tmp = None
     try:
@@ -93,7 +96,8 @@ def main() -> int:
         if not ready:
             # Terminate first: reading the pipe blocks until EOF, i.e. until the child exits.
             stop(proc)
-            err = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
+            log.seek(0)
+            err = log.read().decode("utf-8", errors="replace")
             print("Server did not answer at " + url, file=sys.stderr)
             if err:
                 print(err, file=sys.stderr)
@@ -137,8 +141,7 @@ def main() -> int:
         return 0 if ok else 1
     finally:
         stop(proc)
-        if proc.stderr:
-            proc.stderr.close()
+        log.close()
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
 
