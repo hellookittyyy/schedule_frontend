@@ -45,6 +45,17 @@
 .grp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
 .grp-row .g{font-weight:500}
 
+/* schedule versions (plan 0011) */
+.sem-ver-tbl .ver-pick{width:34px;padding-right:0}
+.ver-cf td{padding:0;border:0}
+.sem-ver-confirm{margin:0;padding:0;border:0;background:none;gap:6px}
+.sem-ver-confirm:not(.is-confirm){display:none}
+.sem-ver-confirm .confirm{padding:0;border:0}
+.sem-ver-confirm .confirm-warning{color:var(--text)!important}
+.sem-ver-confirm.is-confirm{width:100%;padding:8px 10px;border:0;background:color-mix(in srgb,var(--mid) 8%,var(--surface))}
+.sem-ver-actions{display:flex;gap:6px;justify-content:flex-end}
+.ver-compare{margin-top:12px}
+
 /* semester list */
 .sem-list .sem-row{grid-template-columns:minmax(0,1.6fr) 200px 120px minmax(0,auto)}
 .sem-list .sem-row.is-current{box-shadow:inset 3px 0 0 var(--c3)}

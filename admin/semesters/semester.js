@@ -13,7 +13,7 @@
     ['Friday', 'Пт'], ['Saturday', 'Сб'], ['Sunday', 'Нд']];
 
   var st = { semesters: [], sem: null, view: 'overview', checks: null, data: null, lessons: null,
-    constraints: null, calendar: null, token: 0, run: null };
+    constraints: null, calendar: null, token: 0, run: null, versions: null, verSel: [] };
   var genSeq = 0;
 
   /* ---------- routing ---------- */
@@ -126,7 +126,7 @@
     var same = st.sem && st.sem.id === sem.id;
     st.sem = sem; st.view = view;
     var token = ++st.token;
-    if (!same) { st.checks = st.data = st.lessons = st.constraints = null; st.run = null; genSeq++; }
+    if (!same) { st.checks = st.data = st.lessons = st.constraints = null; st.run = null; genSeq++; st.versions = null; st.verSel = []; }
 
     document.title = (sem.name || 'Семестр') + ' — Адмін панель';
     Shell.setTitle(sem.name || 'Без назви');
@@ -175,8 +175,14 @@
       '<div id="semView"></div>';
 
     var viewEl = document.getElementById('semView');
-    if (view === 'calendar') renderCalendarView(viewEl, sem);
-    else viewEl.innerHTML = '<div class="sem-grid"><div class="card" id="preflight"></div><div class="card" id="groupPlans"></div></div>';
+    if (view === 'calendar') {
+      renderCalendarView(viewEl, sem);
+    } else {
+      viewEl.innerHTML = '<div class="sem-grid"><div class="card" id="preflight"></div><div class="card" id="groupPlans"></div></div>' +
+        '<div class="card" id="semVersions"></div>';
+      mountVersions();
+      loadVersions();
+    }
 
     page.querySelector('#semSteps').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-step-view]');
@@ -349,6 +355,214 @@
           (n ? '<span class="muted num">' + esc(plural(n, 'план', 'плани', 'планів')) + '</span>' : '<span class="t-err">немає планів</span>') + '</div>';
       }).join('') +
       '<div class="form-actions"><a class="btn btn-sm" href="/admin/study-plans/?semester=' + encodeURIComponent(st.sem.id) + '">' + ic('clipboard') + 'Навчальні плани</a></div>';
+  }
+
+  /* ---------- schedule versions (plan 0011) ---------- */
+  function verPad(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function verStamp(v) {
+    var d = v && v.created_at ? new Date(v.created_at) : null;
+    if (!d || isNaN(d.getTime())) return '—';
+    return verPad(d.getDate()) + '.' + verPad(d.getMonth() + 1) + '.' + d.getFullYear() +
+      ', ' + verPad(d.getHours()) + ':' + verPad(d.getMinutes());
+  }
+
+  function verMetric(v, key) {
+    return v.metrics && v.metrics[key] != null ? String(v.metrics[key]) : '—';
+  }
+
+  function verPenalty(v) { return verMetric(v, 'total'); }
+
+  function findVersion(id) {
+    return (st.versions || []).find(function (v) { return String(v.id) === String(id); });
+  }
+
+  function mountVersions() {
+    var box = document.getElementById('semVersions');
+    if (!box) return;
+    box.addEventListener('change', function (e) {
+      var cb = e.target.closest('[data-ver-check]');
+      if (!cb) return;
+      var id = String(cb.getAttribute('data-ver-check'));
+      var i = st.verSel.indexOf(id);
+      if (cb.checked) {
+        if (i === -1) {
+          if (st.verSel.length < 2) st.verSel.push(id);
+          else cb.checked = false;
+        }
+      } else if (i !== -1) {
+        st.verSel.splice(i, 1);
+      }
+      hideCompare(box);
+      syncCompare(box);
+    });
+    box.addEventListener('click', function (e) {
+      var act = e.target.closest('[data-ver-act]');
+      if (act) { askVersionAction(box, act.getAttribute('data-ver-act'), act.getAttribute('data-ver-id')); return; }
+      if (e.target.closest('[data-compare]')) compareVersions(box);
+    });
+  }
+
+  function loadVersions() {
+    var box = document.getElementById('semVersions');
+    if (!box || !st.sem) return;
+    var semId = st.sem.id, token = st.token;
+    st.versions = null;
+    st.verSel = [];
+    UI.state(box, 'loading', { text: 'Завантаження версій…' });
+    Versions.list(semId).then(function (rows) {
+      if (token !== st.token || !st.sem || st.sem.id !== semId || !document.contains(box)) return;
+      st.versions = rows || [];
+      renderVersions(box);
+    }, function () {
+      if (token !== st.token || !st.sem || st.sem.id !== semId || !document.contains(box)) return;
+      UI.state(box, 'error', {
+        text: 'Не вдалося завантажити версії', actionLabel: 'Спробувати ще',
+        onAction: function () { if (st.sem && st.sem.id === semId) loadVersions(); }
+      });
+    });
+  }
+
+  function renderVersions(box) {
+    var rows = st.versions || [];
+    var head = '<div class="card-head"><h2 class="card-title">Версії розкладу</h2><span class="sp"></span>' +
+      '<button type="button" class="btn btn-sm" data-compare disabled>Порівняти</button></div>';
+    if (!rows.length) {
+      box.innerHTML = head;
+      var empty = document.createElement('div');
+      box.appendChild(empty);
+      UI.state(empty, 'empty', { text: 'Версій ще немає' });
+      return;
+    }
+    box.innerHTML = head + '<div class="tbl-wrap"><table class="tbl sem-ver-tbl">' +
+      '<thead><tr><th class="ver-pick"></th><th>№</th><th>Створено</th><th>Джерело</th>' +
+      '<th class="r">Розміщено</th><th class="r">Не розміщено</th><th class="r">Штраф</th><th></th><th></th></tr></thead><tbody>' +
+      rows.map(function (v) {
+        var id = esc(v.id);
+        var pub = !!v.is_published;
+        return '<tr>' +
+          '<td class="ver-pick"><input type="checkbox" data-ver-check="' + id + '" aria-label="Порівняти версію ' + esc(v.number) + '"></td>' +
+          '<td class="num">' + esc(v.number) + '</td>' +
+          '<td class="num">' + esc(verStamp(v)) + '</td>' +
+          '<td>' + esc(Versions.sourceText(v)) + '</td>' +
+          '<td class="num r">' + esc(verMetric(v, 'placed')) + '</td>' +
+          '<td class="num r">' + esc(verMetric(v, 'unassigned')) + '</td>' +
+          '<td class="num r">' + esc(verPenalty(v)) + '</td>' +
+          '<td>' + (pub ? 'опубліковано' : '') + '</td>' +
+          '<td class="act"><div class="sem-ver-actions">' +
+            (pub ? '' : '<button type="button" class="btn btn-sm" data-ver-act="publish" data-ver-id="' + id + '">Опублікувати</button>') +
+            '<button type="button" class="btn btn-sm btn-ghost" data-ver-act="restore" data-ver-id="' + id + '">Відновити</button>' +
+          '</div></td></tr>' +
+          '<tr class="ver-cf"><td colspan="9">' +
+            '<div class="danger sem-ver-confirm" data-ver-pub="' + id + '"></div>' +
+            '<div class="danger sem-ver-confirm" data-ver-res="' + id + '"></div>' +
+          '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted sm ver-compare" data-compare-line hidden></p>';
+    st.verSel = [];
+    syncCompare(box);
+  }
+
+  function syncCompare(box) {
+    var two = st.verSel.length === 2;
+    var btn = box.querySelector('[data-compare]');
+    if (btn) btn.disabled = !two;
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ver-check]'), function (cb) {
+      cb.disabled = two && !cb.checked;
+    });
+  }
+
+  function hideCompare(box) {
+    var line = box.querySelector('[data-compare-line]');
+    if (!line) return;
+    line.hidden = true;
+    line.textContent = '';
+  }
+
+  function signedDelta(n) {
+    n = Number(n) || 0;
+    return n >= 0 ? '+' + n : '−' + Math.abs(n);
+  }
+
+  function penText(p) { return p == null ? '—' : String(p); }
+
+  function compareVersions(box) {
+    if (st.verSel.length !== 2 || !st.sem) return;
+    var a = st.verSel[0], b = st.verSel[1];
+    var semId = st.sem.id, token = st.token;
+    var line = box.querySelector('[data-compare-line]');
+    var pair = a + '|' + b;
+    Versions.compare(a, b).then(function (res) {
+      if (token !== st.token || !st.sem || st.sem.id !== semId || !document.contains(box) || !line) return;
+      if (st.verSel.length !== 2 || st.verSel[0] + '|' + st.verSel[1] !== pair) return;
+      var pen = (res && res.penalty) || {};
+      var moved = Number(res && res.moved) || 0;
+      line.textContent = 'Переміщено ' + plural(moved, 'заняття', 'заняття', 'занять') +
+        ', не розміщено ' + signedDelta(res && res.unplaced_delta) +
+        ', штраф ' + penText(pen.a) + ' → ' + penText(pen.b);
+      line.hidden = false;
+    }, function (err) {
+      if (line) { line.hidden = true; line.textContent = ''; }
+      UI.toast(errText(err), { type: 'err', timeout: 8000 });
+    });
+  }
+
+  function verError(prefix, err) {
+    var bare = err && err.data && err.data.code === 'generation_running';
+    UI.toast(bare ? errText(err) : prefix + ': ' + errText(err), { type: 'err', timeout: 8000 });
+  }
+
+  function askVersionAction(box, act, id) {
+    var v = findVersion(id);
+    if (!v) return;
+    var host = box.querySelector('[data-ver-' + (act === 'publish' ? 'pub' : 'res') + '="' + id + '"]');
+    if (!host) return;
+    Array.prototype.forEach.call(box.querySelectorAll('.sem-ver-confirm.is-confirm'), function (h) {
+      if (h !== host) h.classList.remove('is-confirm');
+    });
+    if (act === 'publish') {
+      UI.confirmInline(host, {
+        warning: 'Публічний розклад і кабінети викладачів показуватимуть цю версію після підтвердження.',
+        question: 'Опублікувати версію ' + v.number + '?', yes: 'Так, опублікувати', no: 'Скасувати',
+        onYes: function () { return publishVersion(v); }
+      });
+    } else {
+      UI.confirmInline(host, {
+        warning: 'Поточний розклад семестру буде замінено цією версією. Дію не можна скасувати.',
+        question: 'Відновити версію ' + v.number + '?', yes: 'Так, відновити', no: 'Скасувати',
+        onYes: function () { return restoreVersion(v); }
+      });
+    }
+    host.scrollIntoView({ block: 'nearest' });
+  }
+
+  function publishVersion(v) {
+    var semId = st.sem ? st.sem.id : null, token = st.token;
+    return Versions.publish(v.id).then(function (res) {
+      var n = Number(res && res.published) || 0;
+      var msg = 'Опубліковано: ' + plural(n, 'заняття', 'заняття', 'занять');
+      var skipped = Number(res && res.skipped) || 0;
+      if (skipped > 0) msg += ', пропущено ' + plural(skipped, 'заняття', 'заняття', 'занять');
+      var room = Number(res && res.room_cleared) || 0;
+      if (room > 0) msg += ', без аудиторії ' + room;
+      UI.toast(msg, { type: 'ok' });
+      if (token === st.token && st.sem && st.sem.id === semId) loadVersions();
+    }, function (err) { verError('Не вдалося опублікувати версію', err); });
+  }
+
+  function restoreVersion(v) {
+    var semId = st.sem ? st.sem.id : null, token = st.token;
+    return Versions.restore(v.id).then(function (res) {
+      var n = Number(res && res.restored) || 0;
+      var msg = 'Відновлено: ' + plural(n, 'заняття', 'заняття', 'занять');
+      var skipped = Number(res && res.skipped) || 0;
+      if (skipped > 0) msg += ', пропущено ' + plural(skipped, 'заняття', 'заняття', 'занять');
+      var room = Number(res && res.room_cleared) || 0;
+      if (room > 0) msg += ', без аудиторії ' + room;
+      UI.toast(msg, { type: 'ok' });
+      if (semId != null) Checks.invalidate(semId);
+      if (token === st.token && st.sem && st.sem.id === semId) loadVersions();
+    }, function (err) { verError('Не вдалося відновити версію', err); });
   }
 
   /* ---------- «Календар» step ---------- */

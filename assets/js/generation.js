@@ -186,6 +186,9 @@
       rows.push({ label: 'Ітерацій', value: String(number(opt.iterations)) });
       rows.push({ label: 'Зупинка', value: STOPPED[opt.stopped_by] || '—' });
     }
+    if (result.version && result.version.number != null) {
+      rows.push({ label: 'Збережено як версію', value: String(result.version.number) });
+    }
     return rows;
   }
 
