@@ -116,6 +116,10 @@ python scripts/version-assets.py
 git config core.hooksPath .githooks
 ```
 
+## Запуск через Docker
+
+Повну систему (клієнтську частину й API) можна запустити через Docker Compose з репозиторію бекенда: [schedule_backend](https://github.com/hellookittyyy/schedule_backend). Інструкція та файл `compose.yaml` описані в його README. Локальний запуск без Docker описано вище.
+
 ## Інструкція для користувача
 
 ### Студент

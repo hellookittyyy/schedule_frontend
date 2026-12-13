@@ -1,0 +1,77 @@
+name: Docker
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t schedule-frontend .
+
+      - name: Start the container
+        run: docker run --detach --name schedule-frontend -p 127.0.0.1:5500:80 schedule-frontend
+
+      - name: Wait for the server
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --silent --output /dev/null http://127.0.0.1:5500/; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::The server did not start within 30 seconds"
+          exit 1
+
+      - name: Check the public page
+        run: |
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:5500/)"
+          if [ "$status" != "200" ]; then
+            echo "::error::Expected 200 for /, got $status"
+            exit 1
+          fi
+
+      - name: Check the admin login page
+        run: |
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:5500/admin/login/)"
+          if [ "$status" != "200" ]; then
+            echo "::error::Expected 200 for /admin/login/, got $status"
+            exit 1
+          fi
+
+      - name: Check the admin redirect
+        run: |
+          response="$(curl --silent --output /dev/null --dump-header - --write-out '%{http_code}' http://127.0.0.1:5500/admin)"
+          status="$(printf '%s\n' "$response" | tail -n 1)"
+          if [ "$status" != "301" ]; then
+            echo "::error::Expected 301 for /admin, got $status"
+            exit 1
+          fi
+          if ! printf '%s\n' "$response" | tr -d '\r' | grep -qx 'Location: /admin/'; then
+            echo "::error::Expected header 'Location: /admin/' for /admin"
+            printf '%s\n' "$response" >&2
+            exit 1
+          fi
+
+      - name: Check the unknown path
+        run: |
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:5500/missing)"
+          if [ "$status" != "404" ]; then
+            echo "::error::Expected 404 for /missing, got $status"
+            exit 1
+          fi
+
+      - name: Show the container logs
+        if: failure()
+        run: docker logs schedule-frontend
